@@ -5,7 +5,7 @@ Ghi chú trong ngoặc = việc còn lại. Chi tiết mở file phase tương �
 Quy tắc tick: tick cả dòng này + header `Status` trong task. Không tick nếu còn việc code.
 Quy ước P = sửa/ổn định (làm trước), F = tính năng mới (làm sau). Thứ tự: P0 → P1 → P2 → P3 → M0 → F1 → F2 → F3 → F4.
 
-Tiến độ code: **22 xong · 2 dở · 24 chưa** (test tay Console không tính vào tick).
+Tiến độ code: **26 xong · 2 dở · 20 chưa** (test tay Console không tính vào tick).
 
 ## Block A — Sửa + lên backend (làm trước)
 
@@ -27,10 +27,10 @@ Tiến độ code: **22 xong · 2 dở · 24 chưa** (test tay Console không t�
 - [x] P1-08 Cascade xóa HV/lớp — [task](phases/P1.md#p1-08) (dialog đếm số + script quét rác (chạy thật: 0 rác))
 
 ### P2. Dữ liệu + kỹ thuật (0/5)
-- [ ] P2-01 Toast/skeleton/empty-state thống nhất — [task](phases/P2.md#p2-01)
-- [ ] P2-02 README thật + reset seed — [task](phases/P2.md#p2-02)
-- [ ] P2-03 Nâng lucide, bỏ experimental rủi ro — [task](phases/P2.md#p2-03)
-- [ ] P2-04 Test cơ bản service + validate — [task](phases/P2.md#p2-04)
+- [x] P2-01 Toast/skeleton/empty-state thống nhất — [task](phases/P2.md#p2-01) (toast + skeleton + empty-state có action, gắn 4 trang)
+- [x] P2-02 README thật + reset seed — [task](phases/P2.md#p2-02) (README thật + reset:demo theo org)
+- [x] P2-03 Nâng lucide, bỏ experimental rủi ro — [task](phases/P2.md#p2-03) (lucide 1.31→1.55, 0 deprecated (experimental useOffline giữ vì là API offline chính thức))
+- [x] P2-04 Test cơ bản service + validate — [task](phases/P2.md#p2-04) (vitest 42 case, npm test xanh)
 - [ ] P2-05 Ảnh thật + deploy Vercel + test PWA — [task](phases/P2.md#p2-05)
 
 ### P3. Backend Firebase (5/7 code xong)
