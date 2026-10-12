@@ -176,6 +176,14 @@ service cloud.firestore {
       allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
+    // teachers (F1-01): như students.
+    match /teachers/{id} {
+      allow get, list: if isSuperadmin() || (isAuthenticated() && (isOrgManager() || isTeacher()) && sameOrg());
+      allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
+      allow update: if isSuperadmin() || (isOrgManager() && sameOrg());
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
+    }
+
     // classes: đọc cùng org khi đã login; ghi = chủ/admin cùng org.
     match /classes/{id} {
       allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());

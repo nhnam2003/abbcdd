@@ -14,9 +14,12 @@ import { CardSkeleton } from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { getTeacherRepo } from "@/modules/teachers/container";
+import type { Teacher } from "@/modules/teachers/domain";
 
 const initialFormData = {
   name: "",
+  teacherId: "",
   teacherName: "",
   dayOfWeek: "Thứ 2",
   time: "18:00 - 19:30",
@@ -28,6 +31,7 @@ export default function ClassesPage() {
   const toast = useToast();
   const [classes, setClasses] = useState<GuitarClass[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState<GuitarClass | null>(null);
@@ -42,12 +46,14 @@ export default function ClassesPage() {
   useEffect(() => {
     async function loadClasses() {
       try {
-        const [classesData, studentsData] = await Promise.all([
+        const [classesData, studentsData, teachersData] = await Promise.all([
           ClassService.getAllClasses(),
           StudentService.getAllStudents(),
+          getTeacherRepo().list().catch(() => [] as Teacher[]),
         ]);
         setClasses(classesData);
         setStudents(studentsData);
+        setTeachers(teachersData.filter(t => t.active));
       } catch {
         toast.error("Không tải được danh sách. Kiểm tra mạng rồi thử lại.");
       } finally {
@@ -67,6 +73,7 @@ export default function ClassesPage() {
     setEditingClass(cls);
     setFormData({
       name: cls.name,
+      teacherId: cls.teacherId,
       teacherName: cls.teacherName,
       dayOfWeek: cls.schedule.dayOfWeek,
       time: cls.schedule.time,
@@ -74,6 +81,26 @@ export default function ClassesPage() {
       active: cls.active,
     });
     setShowModal(true);
+  };
+
+  // GV được chọn (để cảnh báo ngoài giờ rảnh). Không có trong danh sách → nhập tay như cũ.
+  const selectedTeacher = teachers.find(t => t.id === formData.teacherId) ?? null;
+  const outsideAvailability =
+    selectedTeacher !== null &&
+    selectedTeacher.availability.length > 0 &&
+    !selectedTeacher.availability.some(a => a.dayOfWeek === formData.dayOfWeek);
+
+  const handleTeacherSelect = (value: string) => {
+    if (value === "__custom") {
+      setFormData(prev => ({ ...prev, teacherId: "", teacherName: prev.teacherName }));
+      return;
+    }
+    const t = teachers.find(x => x.id === value);
+    setFormData(prev => ({
+      ...prev,
+      teacherId: t?.id ?? "",
+      teacherName: t?.name ?? prev.teacherName,
+    }));
   };
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -123,6 +150,7 @@ export default function ClassesPage() {
       if (editingClass) {
         await ClassService.updateClass(editingClass.id, {
           name: formData.name,
+          teacherId: formData.teacherId || editingClass.teacherId,
           teacherName: formData.teacherName,
           schedule: {
             dayOfWeek: formData.dayOfWeek,
@@ -137,6 +165,7 @@ export default function ClassesPage() {
               ? {
                   ...c,
                   name: formData.name,
+                  teacherId: formData.teacherId || editingClass.teacherId,
                   teacherName: formData.teacherName,
                   schedule: { dayOfWeek: formData.dayOfWeek, time: formData.time },
                   tuitionRate: formData.tuitionRate,
@@ -146,14 +175,15 @@ export default function ClassesPage() {
           )
         );
       } else {
-        // Cầu nối tới F1-01 (chưa có danh mục GV): cùng tên GV → cùng teacherId để check trùng lịch có tác dụng.
-        const sameTeacher = classes.find(
-          c => c.teacherName.trim().toLowerCase() === formData.teacherName.trim().toLowerCase()
-        );
+        // Ưu tiên GV chọn từ danh sách; nhập tay thì nối theo tên để check trùng lịch có tác dụng.
+        const picked = teachers.find(t => t.id === formData.teacherId);
+        const sameNameClass = !picked
+          ? classes.find(c => c.teacherName.trim().toLowerCase() === formData.teacherName.trim().toLowerCase())
+          : undefined;
         const created = await ClassService.createClass({
           name: formData.name,
-          teacherId: sameTeacher?.teacherId || "u-teacher-" + Date.now(),
-          teacherName: formData.teacherName,
+          teacherId: picked?.id ?? sameNameClass?.teacherId ?? "u-teacher-" + Date.now(),
+          teacherName: picked?.name ?? formData.teacherName,
           studentIds: [],
           schedule: {
             dayOfWeek: formData.dayOfWeek,
@@ -324,14 +354,35 @@ export default function ClassesPage() {
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             />
 
-            <Input
+            <Select
               label="Giảng viên giảng dạy"
-              type="text"
-              required
-              placeholder="Thầy Nguyễn Hoàng"
-              value={formData.teacherName}
-              onChange={(e) => setFormData({ ...formData, teacherName: e.target.value })}
-            />
+              value={formData.teacherId || "__custom"}
+              onChange={(e) => handleTeacherSelect(e.target.value)}
+            >
+              {teachers.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+              <option value="__custom">Khác (nhập tay)...</option>
+            </Select>
+
+            {(formData.teacherId === "" || !teachers.some(t => t.id === formData.teacherId)) && (
+              <Input
+                label="Tên giảng viên (nhập tay)"
+                type="text"
+                required
+                placeholder="Thầy Nguyễn Hoàng"
+                value={formData.teacherName}
+                onChange={(e) => setFormData({ ...formData, teacherName: e.target.value })}
+              />
+            )}
+
+            {outsideAvailability && selectedTeacher && (
+              <p className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs text-amber-700">
+                Cảnh báo: {selectedTeacher.name} không rảnh {formData.dayOfWeek} (lịch rảnh:{" "}
+                {selectedTeacher.availability.map(a => a.dayOfWeek).join(", ") || "chưa khai báo"}).
+                Vẫn lưu được.
+              </p>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select

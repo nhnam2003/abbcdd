@@ -11,6 +11,7 @@ const ALL_DASHBOARD: UserRole[] = ["owner", "admin", "teacher", "student"];
 export function rolesForPath(path: string): AllowedRoles {
   if (path.startsWith("/dashboard/classes")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/students")) return ["owner", "admin"];
+  if (path.startsWith("/dashboard/teachers")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/members")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/attendance")) return ["owner", "admin", "teacher"];
   if (path.startsWith("/dashboard/billing")) return ["owner", "admin", "student"];
