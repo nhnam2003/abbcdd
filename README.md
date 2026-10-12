@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# May Guitar Center — quản lý trung tâm guitar đa tổ chức
 
-## Getting Started
+Next.js 16 + React 19 + Tailwind v4 + Firebase (Auth, Firestore, Storage).
+Mỗi chủ quán 1 organization, chung 1 app + 1 DB, cách ly theo `orgId`.
 
-First, run the development server:
+## Chạy nhanh
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # điền key Firebase rồi mới chạy được
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Docker (key build từ file `.env`, xong rebuild khi đổi key):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+docker compose up --build    # http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Lệnh
 
-## Learn More
+| Lệnh | Để làm gì |
+|---|---|
+| `npm run dev` / `build` / `start` / `lint` | dev / build / chạy prod / lint |
+| `npm test` | test logic (vitest, ≥40 case) |
+| `npm run migrate` | đẩy seed demo lên Firestore (idempotent) |
+| `npm run seed:users` | tạo 5 user demo + gán role |
+| `npm run backfill:org` | gán org cho data cũ (chạy 1 lần trước khi siết rules) |
+| `npm run check:orphans` | quét rác quan hệ (0 mới pass) |
+| `npm run verify:org` | kiểm tra cách ly 2 org (6 case) |
+| `npm run reset:demo -- --yes --org <orgId>` | xóa data demo của 1 org + seed lại |
 
-To learn more about Next.js, take a look at the following resources:
+## Phân quyền
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Trang | Chủ | Admin | GV | HV | Tổng |
+|---|---|---|---|---|---|
+| Tổng quan, Lịch học | x | x | x | x | |
+| Lớp học, Học viên, Thành viên | x | x | | | |
+| Điểm danh | x | x | x | | |
+| Học phí | x | x | | x | |
+| `/superadmin` (cấp org + tài khoản) | | | | | x |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tài khoản do cấp trên tạo (không tự đăng ký). Docs chi tiết:
+`docs/TODO.md` (list task), `docs/architecture.md` (kiến trúc),
+`docs/huong-dan-su-dung.md` (hướng dẫn dùng), `docs/phases/M0.md` (đa tổ chức).
