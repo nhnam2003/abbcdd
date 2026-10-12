@@ -5,7 +5,7 @@ Ghi chú trong ngoặc = việc còn lại. Chi tiết mở file phase tương �
 Quy tắc tick: tick cả dòng này + header `Status` trong task. Không tick nếu còn việc code.
 Quy ước P = sửa/ổn định (làm trước), F = tính năng mới (làm sau). Thứ tự: P0 → P1 → P2 → P3 → M0 → F1 → F2 → F3 → F4.
 
-Tiến độ code: **27 xong · 2 dở · 19 chưa** (test tay Console không tính vào tick).
+Tiến độ code: **28 xong · 2 dở · 18 chưa** (test tay Console không tính vào tick).
 
 ## Block A — Sửa + lên backend (làm trước)
 
@@ -54,7 +54,7 @@ Từ F1 trở đi mọi tính năng mặc định trong phạm vi 1 org (không 
 
 ### F1. Nghiệp vụ lõi (0/6)
 - [x] F1-01 Quản lý giáo viên — [task](phases/F1.md#f1-01) (CRUD + hợp đồng + lịch rảnh; form lớp chọn GV + cảnh báo ngoài giờ)
-- [ ] F1-02 Lương/chấm công/ứng lương — [task](phases/F1.md#f1-02)
+- [x] F1-02 Lương/chấm công/ứng lương — [task](phases/F1.md#f1-02) (chấm từ sheets, thiếu không tính khống, duyệt/chi/khóa, rules đã deploy)
 - [ ] F1-03 Gói buổi trừ dần — [task](phases/F1.md#f1-03)
 - [ ] F1-04 Chuyển lớp/bảo lưu/xếp lớp — [task](phases/F1.md#f1-04)
 - [ ] F1-05 Biên lai PDF + VietQR — [task](phases/F1.md#f1-05)
