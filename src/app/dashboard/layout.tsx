@@ -42,7 +42,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [sidebarOpen]);
 
   return (
-    <ProtectedRoute allowedRoles={rolesForPath(pathname ?? "/dashboard")}>
+    <ProtectedRoute allowedRoles={rolesForPath(pathname ?? "/dashboard", user?.role)}>
       <div className="flex h-dvh w-full overflow-hidden bg-neutral-50 dark:bg-neutral-950">
         <OfflineBanner />
         <InstallPrompt />

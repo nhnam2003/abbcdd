@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
         displayName: v.displayName ?? null,
         role: v.role ?? null,
         disabled: disabledByUid.get(d.id) ?? false,
+        linkedStudentIds: (v.linkedStudentIds as string[]) ?? [],
       };
     }),
   });
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
   if (!caller) return deny();
   const body = (await req.json().catch(() => null)) as {
     email?: string; password?: string; displayName?: string; role?: string; orgId?: string;
+    linkedStudentIds?: string[];
   } | null;
   const email = (body?.email ?? "").trim();
   const password = body?.password ?? "";
@@ -75,11 +77,18 @@ export async function POST(req: NextRequest) {
     if ((e as { code?: string }).code !== "auth/user-not-found") throw e;
   }
   const created = await adminAuth.createUser({ email, password, displayName });
+  // Liên kết HV (cho role parent/student xem portal): kiểm tra id tồn tại trong org.
+  const linked: string[] = [];
+  for (const sid of body?.linkedStudentIds ?? []) {
+    const s = await db.collection("students").doc(sid).get();
+    if (s.exists && (s.data()?.orgId as string) === orgId) linked.push(sid);
+  }
   await db.collection("users").doc(created.uid).set({
     email,
     displayName,
     role,
     orgId,
+    ...(linked.length > 0 ? { linkedStudentIds: linked } : {}),
     createdAt: new Date().toISOString(),
   });
   if (role === "owner") {
