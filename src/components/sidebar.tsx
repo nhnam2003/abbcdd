@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
+import OrgLogo from "@/components/org-logo";
 import {
   LayoutDashboard,
   Calendar,
@@ -21,6 +21,8 @@ interface SidebarProps {
 }
 
 const roleLabels: Record<string, string> = {
+  superadmin: "Quản trị tổng",
+  owner: "Chủ quán",
   admin: "Quản trị",
   teacher: "Giáo viên",
   student: "Học viên",
@@ -31,43 +33,49 @@ const menuItems = [
     name: "Tổng quan",
     path: "/dashboard",
     icon: LayoutDashboard,
-    roles: ["admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     name: "Lịch học",
     path: "/dashboard/schedule",
     icon: Calendar,
-    roles: ["admin", "teacher", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     name: "Quản lý Lớp học",
     path: "/dashboard/classes",
     icon: BookOpen,
-    roles: ["admin"],
+    roles: ["owner", "admin"],
   },
   {
     name: "Quản lý Học viên",
     path: "/dashboard/students",
     icon: Users,
-    roles: ["admin"],
+    roles: ["owner", "admin"],
   },
   {
     name: "Điểm danh",
     path: "/dashboard/attendance",
     icon: CheckSquare,
-    roles: ["admin", "teacher"],
+    roles: ["owner", "admin", "teacher"],
   },
   {
     name: "Học phí & Hóa đơn",
     path: "/dashboard/billing",
     icon: CreditCard,
-    roles: ["admin", "student"],
+    roles: ["owner", "admin", "student"],
+  },
+  {
+    name: "Thành viên",
+    path: "/dashboard/members",
+    icon: User,
+    roles: ["owner", "admin"],
   },
 ];
 
 export default function Sidebar({ className = "", onNavigate }: SidebarProps) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, org, logout } = useAuth();
   const role = user?.role ?? "student";
   const allowedItems = menuItems.filter((item) => item.roles.includes(role));
 
@@ -75,16 +83,10 @@ export default function Sidebar({ className = "", onNavigate }: SidebarProps) {
     <aside className={`flex h-screen w-64 flex-col border-r border-neutral-200/50 bg-white/70 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/70 ${className}`}>
       <div className="flex h-16 items-center gap-2.5 border-b border-neutral-200/50 px-6 dark:border-neutral-800/50">
         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-brand-subtle/60 shadow-sm">
-          <Image
-            src="/logo/logo.jpg"
-            alt="May Center"
-            width={36}
-            height={36}
-            className="h-full w-full object-cover"
-          />
+          <OrgLogo size={36} />
         </div>
-        <span className="text-sm font-semibold tracking-tight text-neutral-900 dark:text-white">
-          May Center
+        <span className="truncate text-sm font-semibold tracking-tight text-neutral-900 dark:text-white">
+          {org?.name ?? "Trang quản lý"}
         </span>
       </div>
 

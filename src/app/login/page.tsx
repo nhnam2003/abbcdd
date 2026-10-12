@@ -4,14 +4,30 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/context/auth-context";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { AuthService, toVietnameseAuthError } from "@/services/auth.service";
-import { AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
+import { identityGetOrg } from "@/modules/identity/container";
+import { AlertCircle, Loader2, CheckCircle2, Music } from "lucide-react";
 import Button from "@/components/ui/button";
 import Input from "@/components/ui/input";
 import OfflineBanner from "@/components/pwa/offline-banner";
 
-type Mode = "login" | "signup" | "forgot";
+// M0: bỏ đăng ký public — tài khoản do cấp phát. Chỉ còn đăng nhập + quên MK.
+type Mode = "login" | "forgot";
+
+async function routeAfterLogin(email: string, router: ReturnType<typeof useRouter>) {
+  // Chủ quán chưa setup xong → wizard; còn lại → dashboard.
+  try {
+    const profile = AuthService.getCurrentUser();
+    if (profile?.role === "owner" && profile.orgId) {
+      const org = await identityGetOrg(profile.orgId);
+      if (org && !org.setupCompleted) {
+        router.push("/onboarding");
+        return;
+      }
+    }
+  } catch {}
+  router.push("/dashboard");
+}
 
 export default function LoginPage() {
   const { user, loading: authLoading } = useAuth();
@@ -20,7 +36,6 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -28,7 +43,22 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!authLoading && user) {
-      router.replace("/dashboard");
+      (async () => {
+        if (user.role === "superadmin") {
+          router.replace("/superadmin");
+          return;
+        }
+        if ((user.role === "owner" || user.role === "admin") && user.orgId) {
+          try {
+            const org = await identityGetOrg(user.orgId);
+            if (org && !org.setupCompleted) {
+              router.replace("/onboarding");
+              return;
+            }
+          } catch {}
+        }
+        router.replace("/dashboard");
+      })();
     }
   }, [user, authLoading, router]);
 
@@ -50,14 +80,7 @@ export default function LoginPage() {
     try {
       if (mode === "login") {
         await AuthService.signIn(email, password);
-        router.push("/dashboard");
-      } else if (mode === "signup") {
-        if (!displayName.trim()) {
-          setError("Vui lòng nhập họ tên.");
-          return;
-        }
-        await AuthService.signUp(email, password, displayName);
-        router.push("/dashboard");
+        await routeAfterLogin(email, router);
       } else {
         await AuthService.resetPassword(email);
         setInfo("Đã gửi email đặt lại mật khẩu. Kiểm tra hộp thư (kể cả Spam).");
@@ -77,7 +100,7 @@ export default function LoginPage() {
     setGoogleLoading(true);
     try {
       await AuthService.signInWithGoogle();
-      router.push("/dashboard");
+      await routeAfterLogin(email, router);
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
       console.error("[login-google]", code, err);
@@ -102,19 +125,14 @@ export default function LoginPage() {
       <OfflineBanner />
       <div className="fade-in w-full max-w-md space-y-8">
         <div className="flex flex-col items-center">
+          {/* M0: trang login dùng chung mọi org → logo trung tính, không logo quán nào. */}
           <Link href="/" className="mb-2 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-brand-subtle/60 shadow-md">
-              <Image
-                src="/logo/logo.jpg"
-                alt="May Center"
-                width={56}
-                height={56}
-                className="h-full w-full object-cover"
-              />
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white shadow-md">
+              <Music className="h-7 w-7" />
             </div>
           </Link>
           <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
-            {mode === "login" ? "Đăng nhập hệ thống" : mode === "signup" ? "Tạo tài khoản học viên" : "Quên mật khẩu"}
+            {mode === "login" ? "Đăng nhập hệ thống" : "Quên mật khẩu"}
           </h2>
           <p className="mt-1.5 text-center text-xs text-neutral-400">
             Dành cho Quản trị viên, Giáo viên và Học viên
@@ -159,20 +177,6 @@ export default function LoginPage() {
               </div>
             )}
 
-            {mode === "signup" && (
-              <Input
-                label="Họ tên"
-                size="md"
-                id="displayName"
-                name="displayName"
-                autoComplete="name"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nguyễn Văn A"
-              />
-            )}
-
             <Input
               label="Địa chỉ Email"
               size="md"
@@ -193,7 +197,7 @@ export default function LoginPage() {
                 id="password"
                 name="password"
                 type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -209,8 +213,6 @@ export default function LoginPage() {
                 </>
               ) : mode === "login" ? (
                 "Đăng nhập"
-              ) : mode === "signup" ? (
-                "Tạo tài khoản"
               ) : (
                 "Gửi email đặt lại"
               )}
@@ -219,30 +221,17 @@ export default function LoginPage() {
 
           <div className="mt-6 flex flex-col items-center gap-2 text-xs">
             {mode === "login" && (
-              <>
-                <button
-                  type="button"
-                  className="font-medium text-neutral-500 transition-colors hover:text-neutral-950 dark:hover:text-white"
-                  onClick={() => {
-                    setMode("forgot");
-                    setError(null);
-                    setInfo(null);
-                  }}
-                >
-                  Quên mật khẩu?
-                </button>
-                <button
-                  type="button"
-                  className="font-medium text-neutral-500 transition-colors hover:text-neutral-950 dark:hover:text-white"
-                  onClick={() => {
-                    setMode("signup");
-                    setError(null);
-                    setInfo(null);
-                  }}
-                >
-                  Chưa có tài khoản? Đăng ký học viên mới
-                </button>
-              </>
+              <button
+                type="button"
+                className="font-medium text-neutral-500 transition-colors hover:text-neutral-950 dark:hover:text-white"
+                onClick={() => {
+                  setMode("forgot");
+                  setError(null);
+                  setInfo(null);
+                }}
+              >
+                Quên mật khẩu?
+              </button>
             )}
             {mode !== "login" && (
               <button
@@ -257,11 +246,11 @@ export default function LoginPage() {
                 ← Về đăng nhập
               </button>
             )}
+            <p className="text-neutral-400/90">Chưa có tài khoản? Liên hệ quản trị quán của bạn để được cấp.</p>
           </div>
 
           <p className="mx-auto mt-4 max-w-xs text-center text-[11px] leading-relaxed text-neutral-400/90">
-            Tài khoản do Firebase Auth quản lý. Phân quyền (admin/teacher/student) do admin gán trong
-            Firestore collection <span className="font-mono">users</span>.
+            Tài khoản do quản trị cấp. Phân quyền theo vai trò trong từng tổ chức.
           </p>
         </div>
 

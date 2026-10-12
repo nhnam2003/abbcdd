@@ -6,9 +6,11 @@ import ProtectedRoute from "@/components/protected-route";
 import OfflineBanner from "@/components/pwa/offline-banner";
 import InstallPrompt from "@/components/pwa/install-prompt";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { rolesForPath } from "@/lib/role-routes";
+import { useAuth } from "@/context/auth-context";
+import { identityGetOrg } from "@/modules/identity/container";
 
 // P0-01: chặn URL trực tiếp theo role (docs/01). Map role nằm ở lib/role-routes.ts,
 // ProtectedRoute chặn 403 ở client. Rules Firestore chặn secure ở server (P3-04).
@@ -16,6 +18,20 @@ import { rolesForPath } from "@/lib/role-routes";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, loading } = useAuth();
+
+  // M0-03: chủ quán chưa setup xong → đá về wizard.
+  useEffect(() => {
+    if (loading || !user) return;
+    if ((user.role !== "owner" && user.role !== "admin") || !user.orgId) return;
+    (async () => {
+      try {
+        const org = await identityGetOrg(user.orgId!);
+        if (org && !org.setupCompleted) router.replace("/onboarding");
+      } catch {}
+    })();
+  }, [user, loading, router]);
 
   useEffect(() => {
     if (!sidebarOpen) return;

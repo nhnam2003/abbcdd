@@ -57,3 +57,26 @@ export async function uploadBrandLogo(file: File): Promise<string> {
   await uploadBytes(r, blob, { contentType: "image/png" });
   return getDownloadURL(r);
 }
+
+// M0: ảnh thương hiệu theo org (logo/banner). Rules org lồng ở storage.rules (deploy sau
+// khi Console Get Started). Upload lỗi permission → báo rõ để user biết thiếu bước Console.
+export async function uploadOrgAsset(
+  orgId: string,
+  kind: "logo" | "banner",
+  file: File
+): Promise<string> {
+  const storage = getFirebaseStorage();
+  if (!storage) throw new Error("Chưa cấu hình Firebase Storage.");
+  assertImage(file);
+  const blob = await resizeImage(file);
+  const r = ref(storage, `orgs/${orgId}/branding/${kind}.jpg`);
+  try {
+    await uploadBytes(r, blob, { contentType: "image/jpeg" });
+  } catch (err) {
+    if ((err as { code?: string }).code === "storage/unauthorized") {
+      throw new Error("Storage chưa mở cho org này (cần Get Started + deploy rules). Liên hệ quản trị viên.");
+    }
+    throw err;
+  }
+  return getDownloadURL(r);
+}
