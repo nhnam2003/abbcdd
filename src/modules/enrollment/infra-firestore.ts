@@ -15,6 +15,7 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase-client";
+import { identityGetOrgId } from "@/modules/identity/container";
 import { nowISO } from "@/shared/kernel/value-object";
 import type { Student, GuitarClass } from "./domain";
 import type { IStudentRepository, IClassRepository } from "./ports";
@@ -25,9 +26,16 @@ function db() {
   return d;
 }
 
+// M0: mọi query list đều gắn where orgId (Firestore bắt query phải ràng buộc org,
+// không cho quét cả collection). Chưa có org → trả rỗng.
+function orgId(): string | null {
+  return identityGetOrgId() ?? null;
+}
+
 function sFromDoc(id: string, data: Record<string, unknown>): Student {
   return {
     id,
+    orgId: data.orgId as string | undefined,
     name: data.name as string,
     parentName: data.parentName as string,
     phoneNumber: data.phoneNumber as string,
@@ -46,6 +54,7 @@ function sFromDoc(id: string, data: Record<string, unknown>): Student {
 function cFromDoc(id: string, data: Record<string, unknown>): GuitarClass {
   return {
     id,
+    orgId: data.orgId as string | undefined,
     name: data.name as string,
     teacherId: data.teacherId as string,
     teacherName: data.teacherName as string,
@@ -62,7 +71,11 @@ function cFromDoc(id: string, data: Record<string, unknown>): GuitarClass {
 
 export class FirestoreStudentRepository implements IStudentRepository {
   async list(): Promise<Student[]> {
-    const snap = await getDocs(query(collection(db(), "students"), orderBy("createdAt", "desc")));
+    const org = orgId();
+    if (!org) return [];
+    const snap = await getDocs(
+      query(collection(db(), "students"), where("orgId", "==", org), orderBy("createdAt", "desc"))
+    );
     return snap.docs.map((d) => sFromDoc(d.id, d.data()));
   }
   async getById(id: string): Promise<Student | null> {
@@ -70,7 +83,11 @@ export class FirestoreStudentRepository implements IStudentRepository {
     return s.exists() ? sFromDoc(s.id, s.data()) : null;
   }
   async findByPhone(phone: string): Promise<Student | null> {
-    const snap = await getDocs(query(collection(db(), "students"), where("phoneNumber", "==", phone)));
+    const org = orgId();
+    if (!org) return null;
+    const snap = await getDocs(
+      query(collection(db(), "students"), where("orgId", "==", org), where("phoneNumber", "==", phone))
+    );
     return snap.empty ? null : sFromDoc(snap.docs[0].id, snap.docs[0].data());
   }
   async create(input: Omit<Student, "id">): Promise<Student> {
@@ -85,8 +102,13 @@ export class FirestoreStudentRepository implements IStudentRepository {
     await deleteDoc(doc(db(), "students", id));
   }
   subscribe(cb: (list: Student[]) => void): () => void {
+    const org = orgId();
+    if (!org) {
+      cb([]);
+      return () => {};
+    }
     return onSnapshot(
-      query(collection(db(), "students"), orderBy("createdAt", "desc")),
+      query(collection(db(), "students"), where("orgId", "==", org), orderBy("createdAt", "desc")),
       (snap) => cb(snap.docs.map((d) => sFromDoc(d.id, d.data())))
     );
   }
@@ -94,7 +116,11 @@ export class FirestoreStudentRepository implements IStudentRepository {
 
 export class FirestoreClassRepository implements IClassRepository {
   async list(): Promise<GuitarClass[]> {
-    const snap = await getDocs(query(collection(db(), "classes"), orderBy("createdAt", "desc")));
+    const org = orgId();
+    if (!org) return [];
+    const snap = await getDocs(
+      query(collection(db(), "classes"), where("orgId", "==", org), orderBy("createdAt", "desc"))
+    );
     return snap.docs.map((d) => cFromDoc(d.id, d.data()));
   }
   async getById(id: string): Promise<GuitarClass | null> {
@@ -102,10 +128,14 @@ export class FirestoreClassRepository implements IClassRepository {
     return s.exists() ? cFromDoc(s.id, s.data()) : null;
   }
   async listActiveByTeacher(teacherId: string): Promise<GuitarClass[]> {
+    const org = orgId();
+    if (!org) return [];
     const snap = await getDocs(
-      query(collection(db(), "classes"), where("teacherId", "==", teacherId), where("active", "==", true))
+      query(collection(db(), "classes"), where("orgId", "==", org), where("teacherId", "==", teacherId))
     );
-    return snap.docs.map((d) => cFromDoc(d.id, d.data()));
+    return snap.docs
+      .map((d) => cFromDoc(d.id, d.data()))
+      .filter((c) => c.active);
   }
   async create(input: Omit<GuitarClass, "id">): Promise<GuitarClass> {
     const payload = { ...input, createdAt: nowISO(), updatedAt: nowISO() };
@@ -119,8 +149,13 @@ export class FirestoreClassRepository implements IClassRepository {
     await deleteDoc(doc(db(), "classes", id));
   }
   subscribe(cb: (list: GuitarClass[]) => void): () => void {
+    const org = orgId();
+    if (!org) {
+      cb([]);
+      return () => {};
+    }
     return onSnapshot(
-      query(collection(db(), "classes"), orderBy("createdAt", "desc")),
+      query(collection(db(), "classes"), where("orgId", "==", org), orderBy("createdAt", "desc")),
       (snap) => cb(snap.docs.map((d) => cFromDoc(d.id, d.data())))
     );
   }

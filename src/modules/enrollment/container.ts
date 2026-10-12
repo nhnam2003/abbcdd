@@ -3,6 +3,8 @@
 // list() thử cloud, fail thì dùng cache; đồng thời snapshot cloud về local.
 
 import { isFirebaseConfigured, getFirebaseDb } from "@/lib/firebase-client";
+import { identityGetOrgId } from "@/modules/identity/container";
+import { PermissionError } from "@/shared/kernel/result";
 import { FirestoreStudentRepository, FirestoreClassRepository } from "./infra-firestore";
 import { LocalStudentRepository, LocalClassRepository } from "./infra-local";
 import type { IStudentRepository, IClassRepository } from "./ports";
@@ -12,30 +14,66 @@ function isCloudEnabled(): boolean {
   return isFirebaseConfigured() && getFirebaseDb() !== null;
 }
 
+// M0: mọi read lọc theo org của người login; write gắn + kiểm tra org.
+// Doc chưa có orgId (trước backfill) vẫn hiện để không trắng app trong lúc chuyển đổi.
+function inOrg<T extends { orgId?: string }>(list: T[]): T[] {
+  const orgId = identityGetOrgId();
+  if (!orgId) return [];
+  return list.filter((d) => d.orgId === undefined || d.orgId === orgId);
+}
+
+function requireOrgDoc<T extends { orgId?: string }>(doc: T | null): T {
+  const orgId = identityGetOrgId();
+  if (!doc || (doc.orgId !== undefined && doc.orgId !== orgId)) {
+    throw new PermissionError();
+  }
+  return doc;
+}
+
+function withOrg<T extends { orgId?: string }>(input: T): T {
+  const orgId = identityGetOrgId();
+  if (!orgId) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+  return { ...input, orgId };
+}
+
 class CachedStudentRepo implements IStudentRepository {
   constructor(private cloud: IStudentRepository, private local: LocalStudentRepository) {}
   async list() {
     try {
       const list = await this.cloud.list();
       LocalStudentRepository.cacheList(list);
-      return list;
+      return inOrg(list);
     } catch {
       return this.local.list();
     }
   }
-  getById(id: string) {
-    return this.cloud.getById(id).catch(() => this.local.getById(id));
+  async getById(id: string) {
+    const doc = await this.cloud.getById(id).catch(() => this.local.getById(id));
+    if (!doc) return null;
+    try {
+      return requireOrgDoc(doc);
+    } catch {
+      return null;
+    }
   }
-  findByPhone(phone: string) {
-    return this.cloud.findByPhone(phone).catch(() => this.local.findByPhone(phone));
+  async findByPhone(phone: string) {
+    const doc = await this.cloud.findByPhone(phone).catch(() => this.local.findByPhone(phone));
+    if (!doc) return null;
+    try {
+      return requireOrgDoc(doc);
+    } catch {
+      return null;
+    }
   }
   create(input: Omit<Student, "id">) {
-    return this.cloud.create(input);
+    return this.cloud.create(withOrg(input));
   }
-  update(id: string, patch: Partial<Omit<Student, "id">>) {
+  async update(id: string, patch: Partial<Omit<Student, "id">>) {
+    requireOrgDoc(await this.getById(id));
     return this.cloud.update(id, patch);
   }
   async delete(id: string) {
+    requireOrgDoc(await this.getById(id));
     // Cascade ở đây để use-case mỏng: xóa invoice + gỡ khỏi lớp + attendance + avatar.
     const { getInvoiceRepo } = await import("@/modules/billing/container");
     const { getClassRepo } = await import("@/modules/enrollment/container");
@@ -76,7 +114,7 @@ class CachedStudentRepo implements IStudentRepository {
     try {
       return this.cloud.subscribe((list) => {
         LocalStudentRepository.cacheList(list);
-        cb(list);
+        cb(inOrg(list));
       });
     } catch {
       return this.local.subscribe(cb);
@@ -90,24 +128,33 @@ class CachedClassRepo implements IClassRepository {
     try {
       const list = await this.cloud.list();
       LocalClassRepository.cacheList(list);
-      return list;
+      return inOrg(list);
     } catch {
       return this.local.list();
     }
   }
-  getById(id: string) {
-    return this.cloud.getById(id).catch(() => this.local.getById(id));
+  async getById(id: string) {
+    const doc = await this.cloud.getById(id).catch(() => this.local.getById(id));
+    if (!doc) return null;
+    try {
+      return requireOrgDoc(doc);
+    } catch {
+      return null;
+    }
   }
-  listActiveByTeacher(t: string) {
-    return this.cloud.listActiveByTeacher(t).catch(() => this.local.listActiveByTeacher(t));
+  async listActiveByTeacher(t: string) {
+    const list = await this.cloud.listActiveByTeacher(t).catch(() => this.local.listActiveByTeacher(t));
+    return inOrg(list);
   }
   create(input: Omit<GuitarClass, "id">) {
-    return this.cloud.create(input);
+    return this.cloud.create(withOrg(input));
   }
-  update(id: string, patch: Partial<Omit<GuitarClass, "id">>) {
+  async update(id: string, patch: Partial<Omit<GuitarClass, "id">>) {
+    requireOrgDoc(await this.getById(id));
     return this.cloud.update(id, patch);
   }
   async delete(id: string) {
+    requireOrgDoc(await this.getById(id));
     try {
       const { getInvoiceRepo } = await import("@/modules/billing/container");
       const invRepo = getInvoiceRepo();

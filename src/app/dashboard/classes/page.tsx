@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { ClassService, GuitarClass } from "@/services/class.service";
-import { Plus, Edit2, Trash2, Calendar, Clock, DollarSign, User } from "lucide-react";
+import { StudentService, Student } from "@/services/student.service";
+import { Plus, Edit2, Trash2, Calendar, Clock, DollarSign, User, Users } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
 import Modal from "@/components/ui/modal";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
-import Loading from "@/components/ui/loading";
+import { CardSkeleton } from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
+import { useToast } from "@/components/ui/toast";
 
 const initialFormData = {
   name: "",
@@ -23,25 +25,37 @@ const initialFormData = {
 };
 
 export default function ClassesPage() {
+  const toast = useToast();
   const [classes, setClasses] = useState<GuitarClass[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState<GuitarClass | null>(null);
   const [formData, setFormData] = useState(initialFormData);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // P1-03: quản lý sĩ số
+  const [managingClass, setManagingClass] = useState<GuitarClass | null>(null);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
 
   useEffect(() => {
     async function loadClasses() {
       try {
-        const data = await ClassService.getAllClasses();
-        setClasses(data);
-      } catch (err) {
-        console.error(err);
+        const [classesData, studentsData] = await Promise.all([
+          ClassService.getAllClasses(),
+          StudentService.getAllStudents(),
+        ]);
+        setClasses(classesData);
+        setStudents(studentsData);
+      } catch {
+        toast.error("Không tải được danh sách. Kiểm tra mạng rồi thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadClasses();
-  }, []);
+  }, [toast]);
 
   const handleOpenCreate = () => {
     setEditingClass(null);
@@ -64,9 +78,27 @@ export default function ClassesPage() {
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteCounts, setDeleteCounts] = useState<{ invoices: number; sheets: number } | null>(null);
 
   const handleDelete = async (id: string) => {
     setDeletingId(id);
+    setDeleteCounts(null);
+    try {
+      const [{ BillingService }, { getSheetRepo }] = await Promise.all([
+        import("@/services/billing.service"),
+        import("@/modules/attendance/container"),
+      ]);
+      const [invs, sheets] = await Promise.all([
+        BillingService.getAllInvoices().catch(() => []),
+        getSheetRepo().listByClass(id).catch(() => []),
+      ]);
+      setDeleteCounts({
+        invoices: invs.filter(i => i.classId === id).length,
+        sheets: sheets.length,
+      });
+    } catch {
+      setDeleteCounts({ invoices: 0, sheets: 0 });
+    }
   };
 
   const confirmDelete = async () => {
@@ -76,8 +108,9 @@ export default function ClassesPage() {
       await ClassService.deleteClass(deletingId);
       setClasses((prev) => prev.filter((c) => c.id !== deletingId));
       setDeletingId(null);
+      toast.success("Đã xóa lớp học.");
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Không xóa được lớp học.");
     } finally {
       setDeleting(false);
     }
@@ -85,6 +118,7 @@ export default function ClassesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     try {
       if (editingClass) {
         await ClassService.updateClass(editingClass.id, {
@@ -112,9 +146,13 @@ export default function ClassesPage() {
           )
         );
       } else {
+        // Cầu nối tới F1-01 (chưa có danh mục GV): cùng tên GV → cùng teacherId để check trùng lịch có tác dụng.
+        const sameTeacher = classes.find(
+          c => c.teacherName.trim().toLowerCase() === formData.teacherName.trim().toLowerCase()
+        );
         const created = await ClassService.createClass({
           name: formData.name,
-          teacherId: "u-teacher-" + Date.now(),
+          teacherId: sameTeacher?.teacherId || "u-teacher-" + Date.now(),
           teacherName: formData.teacherName,
           studentIds: [],
           schedule: {
@@ -127,8 +165,59 @@ export default function ClassesPage() {
         setClasses([...classes, created]);
       }
       setShowModal(false);
+      toast.success(editingClass ? "Đã lưu thay đổi." : "Đã tạo lớp học.");
     } catch (err) {
-      console.error(err);
+      const msg = err instanceof Error ? err.message : "Không lưu được lớp học.";
+      // P1-04: gợi ý ngày trống khi trùng lịch (so theo tên GV, cầu nối tới F1-01).
+      if (msg.includes("đã có lớp")) {
+        const days = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật"];
+        const busy = new Set(
+          classes
+            .filter(c =>
+              c.id !== editingClass?.id && c.active &&
+              c.teacherName.trim().toLowerCase() === formData.teacherName.trim().toLowerCase()
+            )
+            .map(c => c.schedule.dayOfWeek)
+        );
+        const free = days.filter(d => !busy.has(d)).slice(0, 3);
+        setFormError(free.length ? `${msg} Thử các thứ còn trống: ${free.join(", ")}.` : msg);
+      } else {
+        setFormError(msg);
+      }
+    }
+  };
+
+  const handleEnroll = async (studentId: string) => {
+    if (!managingClass) return;
+    setEnrolling(true);
+    setEnrollError(null);
+    try {
+      await ClassService.enrollStudent(managingClass.id, studentId);
+      const next = [...managingClass.studentIds, studentId];
+      setClasses(prev => prev.map(c => (c.id === managingClass.id ? { ...c, studentIds: next } : c)));
+      setManagingClass({ ...managingClass, studentIds: next });
+      toast.success("Đã thêm học viên vào lớp.");
+    } catch (err) {
+      setEnrollError(err instanceof Error ? err.message : "Không thêm được học viên.");
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
+  const handleUnenroll = async (studentId: string) => {
+    if (!managingClass) return;
+    setEnrolling(true);
+    setEnrollError(null);
+    try {
+      await ClassService.unenrollStudent(managingClass.id, studentId);
+      const next = managingClass.studentIds.filter(s => s !== studentId);
+      setClasses(prev => prev.map(c => (c.id === managingClass.id ? { ...c, studentIds: next } : c)));
+      setManagingClass({ ...managingClass, studentIds: next });
+      toast.success("Đã gỡ học viên khỏi lớp.");
+    } catch (err) {
+      setEnrollError(err instanceof Error ? err.message : "Không gỡ được học viên.");
+    } finally {
+      setEnrolling(false);
     }
   };
 
@@ -137,7 +226,14 @@ export default function ClassesPage() {
   };
 
   if (loading) {
-    return <Loading />;
+    return (
+      <div className="space-y-6">
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Danh sách Lớp học</h2>
+        </div>
+        <CardSkeleton />
+      </div>
+    );
   }
 
   return (
@@ -163,6 +259,9 @@ export default function ClassesPage() {
                   {cls.active ? "Đang hoạt động" : "Tạm ngưng"}
                 </Badge>
                 <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="icon" onClick={() => { setManagingClass(cls); setEnrollError(null); }} title={`Sĩ số ${cls.studentIds.length}/${cls.maxStudents ?? 12}`}>
+                    <Users className="h-4 w-4" />
+                  </Button>
                   <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(cls)} title="Chỉnh sửa">
                     <Edit2 className="h-4 w-4" />
                   </Button>
@@ -188,6 +287,10 @@ export default function ClassesPage() {
                   <span>Thời gian: {cls.schedule.time}</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-neutral-400" />
+                  <span>Sĩ số: {cls.studentIds.length}/{cls.maxStudents ?? 12} học viên</span>
+                </div>
+                <div className="flex items-center gap-2">
                   <DollarSign className="h-4 w-4 text-neutral-400" />
                   <span>
                     Học phí: <span className="text-neutral-900 dark:text-white">{formatCurrency(cls.tuitionRate)}</span>/tháng
@@ -209,6 +312,9 @@ export default function ClassesPage() {
           onClose={() => setShowModal(false)}
         >
           <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+            {formError && (
+              <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">{formError}</p>
+            )}
             <Input
               label="Tên lớp học"
               type="text"
@@ -280,12 +386,66 @@ export default function ClassesPage() {
       <ConfirmDialog
         open={deletingId !== null}
         title="Xóa lớp học?"
-        message="Xóa sẽ xóa hóa đơn và buổi điểm danh của lớp này. Không thể hoàn tác."
+        message={deleteCounts
+          ? `Lớp này có ${deleteCounts.invoices} hóa đơn + ${deleteCounts.sheets} buổi điểm danh. Xóa hết? Không thể hoàn tác.`
+          : "Đang đếm dữ liệu liên quan..."}
         confirmLabel="Xóa lớp"
         loading={deleting}
         onConfirm={confirmDelete}
-        onCancel={() => setDeletingId(null)}
+        onCancel={() => { setDeletingId(null); setDeleteCounts(null); }}
       />
+      {managingClass && (() => {
+        const inClass = students.filter(s => managingClass.studentIds.includes(s.id));
+        const outClass = students.filter(s => !managingClass.studentIds.includes(s.id));
+        const max = managingClass.maxStudents ?? 12;
+        const full = managingClass.studentIds.length >= max;
+        return (
+          <Modal title={`Sĩ số: ${managingClass.name}`} onClose={() => setManagingClass(null)}>
+            <div className="mt-4 space-y-4">
+              <p className="text-xs font-semibold text-neutral-500">
+                {managingClass.studentIds.length}/{max} học viên{full ? " — lớp đã đầy" : ""}
+              </p>
+              {enrollError && (
+                <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">{enrollError}</p>
+              )}
+              <div>
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Trong lớp ({inClass.length})</p>
+                {inClass.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {inClass.map(s => (
+                      <div key={s.id} className="flex items-center justify-between rounded-lg bg-neutral-50 px-3 py-2 text-xs dark:bg-neutral-950">
+                        <span className="font-semibold">{s.name}</span>
+                        <Button variant="ghost" size="sm" onClick={() => handleUnenroll(s.id)} disabled={enrolling}>
+                          Gỡ
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-400">Lớp chưa có học viên nào.</p>
+                )}
+              </div>
+              <div>
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Ngoài lớp ({outClass.length})</p>
+                {outClass.length > 0 ? (
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                    {outClass.map(s => (
+                      <div key={s.id} className="flex items-center justify-between rounded-lg border border-neutral-100 px-3 py-2 text-xs dark:border-neutral-800">
+                        <span>{s.name} <span className="text-neutral-400">· {s.phoneNumber}</span></span>
+                        <Button variant="outline" size="sm" onClick={() => handleEnroll(s.id)} disabled={enrolling || full}>
+                          Thêm
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-400">Tất cả học viên đã trong lớp.</p>
+                )}
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

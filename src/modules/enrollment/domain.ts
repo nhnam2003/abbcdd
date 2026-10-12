@@ -9,6 +9,7 @@ export const GUITAR_LEVELS: GuitarLevel[] = ["Cơ bản (Đệm hát)", "Cổ đ
 
 export interface Student {
   id: string;
+  orgId?: string;
   name: string;
   parentName: string;
   phoneNumber: string;
@@ -30,6 +31,7 @@ export interface ClassSchedule {
 
 export interface GuitarClass {
   id: string;
+  orgId?: string;
   name: string;
   teacherId: string;
   teacherName: string;
@@ -74,7 +76,29 @@ export function assertCapacity(studentIds: string[], max: number): void {
   }
 }
 
-// Policy P1-04: trùng lịch GV (so sánh theo dayOfWeek, time overlap đơn giản).
+// Policy P1-04: trùng lịch GV (cùng thứ + khoảng giờ giao nhau).
+function toMinutes(t: string): number | null {
+  const m = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function parseRange(time: string): [number, number] | null {
+  const parts = time.split("-").map((s) => s.trim());
+  if (parts.length !== 2) return null;
+  const a = toMinutes(parts[0]);
+  const b = toMinutes(parts[1]);
+  if (a === null || b === null || a >= b) return null;
+  return [a, b];
+}
+
 export function isScheduleConflict(a: ClassSchedule, b: ClassSchedule): boolean {
-  return a.dayOfWeek === b.dayOfWeek && a.time.trim() === b.time.trim();
+  if (a.dayOfWeek !== b.dayOfWeek) return false;
+  const ra = parseRange(a.time);
+  const rb = parseRange(b.time);
+  if (!ra || !rb) return a.time.trim() === b.time.trim();
+  return ra[0] < rb[1] && rb[0] < ra[1];
 }
