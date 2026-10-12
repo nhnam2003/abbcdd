@@ -13,6 +13,7 @@ export function rolesForPath(path: string): AllowedRoles {
   if (path.startsWith("/dashboard/students")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/teachers")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/payroll")) return ["owner", "admin"];
+  if (path.startsWith("/dashboard/reports")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/settings")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/members")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/attendance")) return ["owner", "admin", "teacher"];
