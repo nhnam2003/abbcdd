@@ -1,10 +1,10 @@
 // Module identity — Firestore users/{uid} adapter (infrastructure).
 // Nơi duy nhất trong module identity được import "firebase/firestore".
 
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase-client";
-import { normalizeRole, type UserProfile } from "./domain";
-import type { IUserProfileRepository, FirebaseUserLike } from "./ports";
+import { normalizeRole, type UserProfile, type OrgProfile } from "./domain";
+import type { IUserProfileRepository, FirebaseUserLike, IOrgRepository } from "./ports";
 
 export class FirestoreUserProfileRepository implements IUserProfileRepository {
   async fetchOrCreate(fbUser: FirebaseUserLike): Promise<UserProfile> {
@@ -21,25 +21,19 @@ export class FirestoreUserProfileRepository implements IUserProfileRepository {
         email: (data.email as string) ?? fbUser.email,
         displayName: (data.displayName as string) ?? fbUser.displayName,
         role: normalizeRole(data.role),
+        orgId: data.orgId as string | undefined,
         phoneNumber: data.phoneNumber as string | undefined,
         createdAt: data.createdAt as string | undefined,
       };
     }
-    // User mới (signup/Google lần đầu): role mặc định student, admin đổi sau trong Console.
-    const created: Record<string, unknown> = {
-      email: fbUser.email,
-      displayName: fbUser.displayName ?? fbUser.email?.split("@")[0] ?? "Học viên mới",
-      role: "student",
-      createdAt: new Date().toISOString(),
-      serverCreatedAt: serverTimestamp(),
-    };
-    await setDoc(ref, created);
+    // M0: không tự tạo hồ sơ (tài khoản do cấp phát). Thiếu doc → profile không org,
+    // UI chặn lại "liên hệ quản trị viên".
     return {
       uid: fbUser.uid,
       email: fbUser.email,
-      displayName: created.displayName as string,
+      displayName: fbUser.displayName,
       role: "student",
-      createdAt: created.createdAt as string,
+      orgId: undefined,
     };
   }
 
@@ -53,5 +47,34 @@ export class FirestoreUserProfileRepository implements IUserProfileRepository {
       createdAt: new Date().toISOString(),
       serverCreatedAt: serverTimestamp(),
     });
+  }
+}
+
+export class FirestoreOrgRepository implements IOrgRepository {
+  async getOrg(orgId: string): Promise<OrgProfile | null> {
+    const db = getFirebaseDb();
+    if (!db) return null;
+    const snap = await getDoc(doc(db, "organizations", orgId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Record<string, unknown>;
+    return {
+      id: snap.id,
+      name: (data.name as string) ?? "Tổ chức",
+      active: (data.active as boolean) ?? true,
+      setupCompleted: (data.setupCompleted as boolean) ?? true,
+      logoUrl: data.logoUrl as string | undefined,
+      bannerUrl: data.bannerUrl as string | undefined,
+      address: data.address as string | undefined,
+      phone: data.phone as string | undefined,
+      plan: data.plan as string | undefined,
+      ownerUid: data.ownerUid as string | undefined,
+      createdAt: data.createdAt as string | undefined,
+    };
+  }
+
+  async updateOrg(orgId: string, patch: Partial<Omit<OrgProfile, "id">>): Promise<void> {
+    const db = getFirebaseDb();
+    if (!db) throw new Error("Chưa cấu hình Firebase.");
+    await updateDoc(doc(db, "organizations", orgId), { ...patch });
   }
 }

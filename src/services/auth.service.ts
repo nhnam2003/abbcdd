@@ -14,6 +14,7 @@ import {
   identitySignOut,
   identityGetCurrentUser,
   identitySubscribeAuth,
+  identityGetIdToken,
 } from "@/modules/identity/container";
 import type { UserProfile } from "@/modules/identity/domain";
 
@@ -48,5 +49,9 @@ export const AuthService = {
 
   subscribeAuth(callback: (profile: UserProfile | null) => void): () => void {
     return identitySubscribeAuth(callback);
+  },
+
+  getIdToken(): Promise<string | null> {
+    return identityGetIdToken();
   },
 };

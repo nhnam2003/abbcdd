@@ -5,19 +5,59 @@ import type {
   IAuthProvider,
   IUserProfileRepository,
   IProfileCache,
+  IOrgRepository,
   FirebaseUserLike,
 } from "./ports";
-import type { UserProfile } from "./domain";
+import type { UserProfile, OrgProfile } from "./domain";
+import { PermissionError } from "@/shared/kernel/result";
+
+async function requireActiveOrg(
+  orgRepo: IOrgRepository,
+  provider: IAuthProvider,
+  profile: UserProfile
+): Promise<void> {
+  // M0-03: org bị tắt → toàn org không login được.
+  if (profile.role === "superadmin") return;
+  if (!profile.orgId) {
+    await provider.signOut().catch(() => {});
+    throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+  }
+  const org = await orgRepo.getOrg(profile.orgId).catch(() => null);
+  if (!org || org.active === false) {
+    await provider.signOut().catch(() => {});
+    throw new PermissionError("Tổ chức đã bị khóa. Liên hệ quản trị viên.");
+  }
+}
+
+export async function getOrg(
+  orgRepo: IOrgRepository,
+  orgId: string
+): Promise<OrgProfile | null> {
+  return orgRepo.getOrg(orgId);
+}
+
+export async function updateOrg(
+  orgRepo: IOrgRepository,
+  orgId: string,
+  patch: Partial<Omit<OrgProfile, "id">>
+): Promise<void> {
+  if (!patch.name?.trim() && patch.name !== undefined) {
+    throw new Error("Vui lòng nhập tên tổ chức.");
+  }
+  return orgRepo.updateOrg(orgId, patch);
+}
 
 export async function signIn(
   provider: IAuthProvider,
   repo: IUserProfileRepository,
   cache: IProfileCache,
+  orgRepo: IOrgRepository,
   email: string,
   password: string
 ): Promise<UserProfile> {
   const fbUser = await provider.signInWithEmail(email.trim(), password);
   const profile = await repo.fetchOrCreate(fbUser);
+  await requireActiveOrg(orgRepo, provider, profile);
   cache.write(profile);
   return profile;
 }
@@ -25,10 +65,12 @@ export async function signIn(
 export async function signInWithGoogle(
   provider: IAuthProvider,
   repo: IUserProfileRepository,
-  cache: IProfileCache
+  cache: IProfileCache,
+  orgRepo: IOrgRepository
 ): Promise<UserProfile> {
   const fbUser = await provider.signInWithGooglePopup();
   const profile = await repo.fetchOrCreate(fbUser);
+  await requireActiveOrg(orgRepo, provider, profile);
   cache.write(profile);
   return profile;
 }

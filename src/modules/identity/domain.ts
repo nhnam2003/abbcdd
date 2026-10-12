@@ -2,17 +2,18 @@
 // Auth thật do Firebase Auth quản; role đọc từ users/{uid}. Policy role +
 // map lỗi sang tiếng Việt nằm ở đây để presentation dùng chung.
 
-export type UserRole = "admin" | "teacher" | "student";
+export type UserRole = "superadmin" | "owner" | "admin" | "teacher" | "student";
 export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
   role: UserRole;
+  orgId?: string;
   phoneNumber?: string;
   createdAt?: string;
 }
 
-const ROLE_RANK: Record<UserRole, number> = { student: 1, teacher: 2, admin: 3 };
+const ROLE_RANK: Record<UserRole, number> = { student: 1, teacher: 2, admin: 3, owner: 3, superadmin: 4 };
 
 export function hasRole(user: UserProfile | null, allowed: UserRole[]): boolean {
   if (!user) return false;
@@ -29,11 +30,36 @@ export function canManageStudents(role: UserRole): boolean {
 }
 
 export function canTakeAttendance(role: UserRole): boolean {
-  return role === "admin" || role === "teacher";
+  return role === "admin" || role === "teacher" || role === "owner";
+}
+
+// Chủ quán có toàn quyền trong org mình (tương đương admin).
+export function canManageOrg(role: UserRole): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK.admin;
+}
+
+export function isSuperadmin(role: UserRole): boolean {
+  return role === "superadmin";
+}
+
+export interface OrgProfile {
+  id: string;
+  name: string;
+  active: boolean;
+  setupCompleted: boolean;
+  logoUrl?: string;
+  bannerUrl?: string;
+  address?: string;
+  phone?: string;
+  plan?: string;
+  ownerUid?: string;
+  createdAt?: string;
 }
 
 export function normalizeRole(v: unknown): UserRole {
-  return v === "admin" || v === "teacher" || v === "student" ? v : "student";
+  return v === "superadmin" || v === "owner" || v === "admin" || v === "teacher" || v === "student"
+    ? v
+    : "student";
 }
 
 export function toVietnameseAuthError(code?: string): string {

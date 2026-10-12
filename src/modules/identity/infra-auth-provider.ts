@@ -93,6 +93,10 @@ export class FirebaseAuthProvider implements IAuthProvider {
     return getFirebaseAuth()?.currentUser != null;
   }
 
+  async getIdToken(): Promise<string | null> {
+    return (await getFirebaseAuth()?.currentUser?.getIdToken()) ?? null;
+  }
+
   async signOut(): Promise<void> {
     const auth = getFirebaseAuth();
     if (auth) await fbSignOut(auth);
