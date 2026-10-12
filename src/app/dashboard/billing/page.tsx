@@ -65,8 +65,11 @@ export default function BillingPage() {
     setBatchRunning(true);
     try {
       const { hasActivePackage } = await import("@/modules/packages/container");
+      const { isOnHold } = await import("@/modules/enrollments/container");
       const today = new Date().toISOString().split("T")[0];
+      const batchKey = toMonthKey(batchMonth);
       let packagedSkipped = 0;
+      let heldSkipped = 0;
       const picks: { studentId: string; studentName: string; classId: string; className: string; amount: number }[] = [];
       for (const cls of classes) {
         if (!cls.active) continue;
@@ -74,6 +77,11 @@ export default function BillingPage() {
           // F1-03: HV đang dùng gói buổi thì không sinh phí tháng.
           if (await hasActivePackage(sid, cls.id, today).catch(() => false)) {
             packagedSkipped++;
+            continue;
+          }
+          // F1-04: HV bảo lưu tháng này ở lớp này thì không sinh phí.
+          if (await isOnHold(sid, cls.id, batchKey).catch(() => false)) {
+            heldSkipped++;
             continue;
           }
           const st = students.find((s) => s.id === sid);
@@ -90,7 +98,7 @@ export default function BillingPage() {
       setBatchResult(result);
       setInvoices(await BillingService.getAllInvoices());
       toast.success(
-        `Đã tạo ${result.created} hóa đơn (bỏ qua ${result.skipped} trùng${packagedSkipped > 0 ? ` + ${packagedSkipped} gói buổi` : ""}).`
+        `Đã tạo ${result.created} hóa đơn (bỏ qua ${result.skipped} trùng${packagedSkipped > 0 ? ` + ${packagedSkipped} gói buổi` : ""}${heldSkipped > 0 ? ` + ${heldSkipped} bảo lưu` : ""}).`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không tạo được phí tháng.");
@@ -499,7 +507,7 @@ export default function BillingPage() {
               <p className="rounded-xl bg-neutral-50 p-3 text-xs text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">
                 Sẽ tạo <span className="font-bold text-neutral-900 dark:text-white">{batchPreview.create}</span> hóa đơn,
                 bỏ qua <span className="font-bold">{batchPreview.skip}</span> (đã có).
-                Chỉ tính lớp đang hoạt động.
+                Chỉ tính lớp đang hoạt động (gói buổi + bảo lưu loại lúc xác nhận).
               </p>
             ) : (
               <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">

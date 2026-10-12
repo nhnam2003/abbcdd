@@ -31,9 +31,42 @@ export const scheduledMonthlyInvoices = onSchedule(
         .where("orgId", "==", orgId)
         .where("active", "==", true)
         .get();
+      // F1-03/F1-04: nạp gói active + bảo lưu của org để loại khi sinh phí tháng.
+      const [pkgs, holds] = await Promise.all([
+        db.collection("packages").where("orgId", "==", orgId).get(),
+        db.collection("enrollments").where("orgId", "==", orgId).where("status", "==", "on-hold").get(),
+      ]);
+      const pkgDocs = pkgs.docs.map((d) => d.data());
+      const holdDocs = holds.docs.map((d) => d.data());
+      const monthStart = `${monthKey}-01`;
+      const monthEnd = `${monthKey}-${String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+      const isPackaged = (studentId: string, classId: string): boolean => {
+        const today = now.toISOString().split("T")[0];
+        return pkgDocs.some(
+          (v) =>
+            v.studentId === studentId &&
+            (!v.classId || v.classId === classId) &&
+            (v.usedSessions ?? 0) < v.totalSessions &&
+            today >= v.startDate &&
+            today <= v.expiryDate
+        );
+      };
+      const isHeld = (studentId: string, classId: string): boolean =>
+        holdDocs.some((v) => {
+          return (
+            v.studentId === studentId &&
+            v.classId === classId &&
+            v.from <= monthEnd &&
+            (v.to ?? "9999-12-31") >= monthStart
+          );
+        });
       for (const cls of classes.docs) {
         const c = cls.data() as { name: string; tuitionRate: number; studentIds: string[] };
         for (const studentId of c.studentIds ?? []) {
+          if (isPackaged(studentId, cls.id) || isHeld(studentId, cls.id)) {
+            skipped++;
+            continue;
+          }
           const dup = await db
             .collection("invoices")
             .where("orgId", "==", orgId)

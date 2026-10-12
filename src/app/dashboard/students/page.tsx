@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { StudentService, Student } from "@/services/student.service";
-import { Plus, Edit2, Trash2, User, Phone, Mail, GraduationCap, Calendar, Search, Ticket } from "lucide-react";
+import { ClassService, GuitarClass } from "@/services/class.service";
+import { Plus, Edit2, Trash2, User, Phone, Mail, GraduationCap, Calendar, Search, Ticket, ArrowRightLeft } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
@@ -47,6 +48,7 @@ function PkgRow({ pkg, onExtend }: { pkg: SessionPackage; onExtend: () => void }
 export default function StudentsPage() {
   const toast = useToast();
   const [students, setStudents] = useState<Student[]>([]);
+  const [classes, setClasses] = useState<GuitarClass[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
@@ -55,8 +57,12 @@ export default function StudentsPage() {
   useEffect(() => {
     async function loadStudents() {
       try {
-        const data = await StudentService.getAllStudents();
+        const [data, classesData] = await Promise.all([
+          StudentService.getAllStudents(),
+          ClassService.getAllClasses().catch(() => [] as GuitarClass[]),
+        ]);
         setStudents(data);
+        setClasses(classesData);
         await loadPackages(data);
       } catch {
         toast.error("Không tải được danh sách. Kiểm tra mạng rồi thử lại.");
@@ -219,6 +225,84 @@ export default function StudentsPage() {
     }
   };
 
+  // F1-04: chuyển lớp / bảo lưu / lịch sử
+  const [moveStudent, setMoveStudent] = useState<Student | null>(null);
+  const [moveTab, setMoveTab] = useState<"transfer" | "hold" | "history">("transfer");
+  const [history, setHistory] = useState<import("@/modules/enrollments/domain").Enrollment[]>([]);
+  const [suggested, setSuggested] = useState<string[]>([]);
+  const [moveForm, setMoveForm] = useState({ fromClassId: "", toClassId: "", holdFrom: "", holdTo: "", reason: "" });
+  const [moving, setMoving] = useState(false);
+
+  const openMove = async (s: Student) => {
+    setMoveStudent(s);
+    setMoveTab("transfer");
+    const mine = classes.filter((c) => c.studentIds.includes(s.id));
+    setMoveForm({
+      fromClassId: mine[0]?.id ?? "",
+      toClassId: "",
+      holdFrom: new Date().toISOString().split("T")[0],
+      holdTo: "",
+      reason: "",
+    });
+    try {
+      const { getEnrollmentRepo, suggestClasses } = await import("@/modules/enrollments/container");
+      setHistory(await getEnrollmentRepo().listByStudent(s.id).catch(() => []));
+      setSuggested(await suggestClasses(s.id).catch(() => []));
+    } catch {
+      setHistory([]);
+      setSuggested([]);
+    }
+  };
+
+  const handleTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!moveStudent || !moveForm.fromClassId || !moveForm.toClassId) return;
+    setMoving(true);
+    try {
+      const { transferStudent } = await import("@/modules/enrollments/container");
+      const dest = classes.find((c) => c.id === moveForm.toClassId);
+      await transferStudent(
+        moveStudent.id, moveStudent.name,
+        moveForm.fromClassId, moveForm.toClassId, dest?.name ?? "Lớp mới",
+        moveForm.reason
+      );
+      const [s, c] = await Promise.all([
+        StudentService.getAllStudents(),
+        ClassService.getAllClasses().catch(() => [] as GuitarClass[]),
+      ]);
+      setStudents(s);
+      setClasses(c);
+      await loadPackages(s);
+      setMoveStudent(null);
+      toast.success("Đã chuyển lớp, giữ nguyên lịch sử điểm danh.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không chuyển được lớp.");
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  const handleHold = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!moveStudent || !moveForm.fromClassId) return;
+    setMoving(true);
+    try {
+      const { holdStudent } = await import("@/modules/enrollments/container");
+      const cls = classes.find((c) => c.id === moveForm.fromClassId);
+      await holdStudent(
+        moveStudent.id, moveStudent.name,
+        moveForm.fromClassId, cls?.name ?? "Lớp",
+        moveForm.holdFrom, moveForm.holdTo, moveForm.reason
+      );
+      setMoveStudent(null);
+      toast.success("Đã ghi bảo lưu. Tháng bảo lưu không sinh phí.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không ghi được bảo lưu.");
+    } finally {
+      setMoving(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     setDeletingId(id);
     setDeleteCounts(null);
@@ -345,6 +429,9 @@ export default function StudentsPage() {
                 <div className="flex items-center gap-1">
                   <Button variant="ghost" size="icon" onClick={() => openPackages(student)} title="Gói buổi">
                     <Ticket className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => openMove(student)} title="Chuyển lớp / Bảo lưu">
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
                   </Button>
                   <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(student)} title="Chỉnh sửa">
                     <Edit2 className="h-3.5 w-3.5" />
@@ -487,6 +574,106 @@ export default function StudentsPage() {
         onConfirm={confirmDelete}
         onCancel={() => { setDeletingId(null); setDeleteCounts(null); }}
       />
+      {moveStudent && (
+        <Modal title={`Chuyển / Bảo lưu — ${moveStudent.name}`} onClose={() => setMoveStudent(null)}>
+          <div className="mt-4 space-y-4">
+            <div className="flex gap-4 border-b border-neutral-200/50 pb-2 text-xs font-semibold dark:border-neutral-800/50">
+              {(["transfer", "hold", "history"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setMoveTab(t)}
+                  className={moveTab === t ? "text-brand-dark dark:text-brand-light" : "text-neutral-400"}
+                >
+                  {t === "transfer" ? "Chuyển lớp" : t === "hold" ? "Bảo lưu" : "Lịch sử"}
+                </button>
+              ))}
+            </div>
+
+            {moveTab === "transfer" && (
+              <form className="space-y-4" onSubmit={handleTransfer}>
+                <Select
+                  label="Từ lớp"
+                  value={moveForm.fromClassId}
+                  onChange={(e) => setMoveForm({ ...moveForm, fromClassId: e.target.value })}
+                >
+                  {classes.filter((c) => c.studentIds.includes(moveStudent.id)).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+                <Select
+                  label="Sang lớp (gợi ý không trùng lịch lên trước)"
+                  value={moveForm.toClassId}
+                  onChange={(e) => setMoveForm({ ...moveForm, toClassId: e.target.value })}
+                >
+                  <option value="">— Chọn lớp đích —</option>
+                  {classes
+                    .filter((c) => !c.studentIds.includes(moveStudent.id))
+                    .sort((a, b) => {
+                      const sa = suggested.includes(a.id) ? 0 : 1;
+                      const sb = suggested.includes(b.id) ? 0 : 1;
+                      return sa - sb;
+                    })
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.studentIds.length}/{c.maxStudents ?? 12}){suggested.includes(c.id) ? " ✓" : ""}
+                      </option>
+                    ))}
+                </Select>
+                <Input label="Lý do (không bắt buộc)" value={moveForm.reason} onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })} />
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={moving || !moveForm.toClassId}>
+                    {moving ? "Đang chuyển..." : "Xác nhận chuyển"}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {moveTab === "hold" && (
+              <form className="space-y-4" onSubmit={handleHold}>
+                <Select
+                  label="Bảo lưu ở lớp"
+                  value={moveForm.fromClassId}
+                  onChange={(e) => setMoveForm({ ...moveForm, fromClassId: e.target.value })}
+                >
+                  {classes.filter((c) => c.studentIds.includes(moveStudent.id)).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+                <div className="grid grid-cols-2 gap-4">
+                  <Input label="Từ ngày" type="date" required value={moveForm.holdFrom} onChange={(e) => setMoveForm({ ...moveForm, holdFrom: e.target.value })} />
+                  <Input label="Đến ngày" type="date" required value={moveForm.holdTo} onChange={(e) => setMoveForm({ ...moveForm, holdTo: e.target.value })} />
+                </div>
+                <Input label="Lý do (không bắt buộc)" value={moveForm.reason} onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })} />
+                <p className="text-[11px] text-neutral-400">Tháng bảo lưu không sinh phí tháng, điểm danh không tính vắng.</p>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={moving}>
+                    {moving ? "Đang ghi..." : "Ghi bảo lưu"}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {moveTab === "history" && (
+              <div className="space-y-2">
+                {history.length > 0 ? (
+                  history.map((h) => (
+                    <div key={h.id} className="rounded-lg bg-neutral-50 px-3 py-2 text-xs dark:bg-neutral-950">
+                      <p className="font-semibold">{h.className}</p>
+                      <p className="text-neutral-400">
+                        {h.status === "active" ? "Đang học" : h.status === "transferred" ? "Đã chuyển đi" : h.status === "on-hold" ? `Bảo lưu ${h.from} → ${h.to ?? "?"}` : "Đã nghỉ"}
+                        {h.reason ? ` · ${h.reason}` : ""} · từ {h.from}
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-neutral-400">Chưa có lịch sử chuyển/bảo lưu.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
       {pkgStudent && (
         <Modal title={`Gói buổi — ${pkgStudent.name}`} onClose={() => setPkgStudent(null)}>
           <div className="mt-4 space-y-4">
