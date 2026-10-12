@@ -25,6 +25,10 @@ services:
       HOSTNAME: "0.0.0.0"
       WATCHPACK_POLLING: "false"
       CHOKIDAR_USEPOLLING: "false"
+      # Admin SDK cho API cấp phát (/api/orgs, /api/members). Lấy từ file .env.
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY}
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
       interval: 30s
