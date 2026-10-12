@@ -117,3 +117,21 @@ body {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* F1-05: in biên lai — chỉ in vùng biên lai, chữ đen trên trắng khổ A5 */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+  }
+  #receipt-print {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    background: #fff;
+    color: #000;
+  }
+}

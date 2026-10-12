@@ -15,6 +15,7 @@ import {
   User,
   GraduationCap,
   Wallet,
+  Settings,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -65,6 +66,12 @@ const menuItems = [
     name: "Lương GV",
     path: "/dashboard/payroll",
     icon: Wallet,
+    roles: ["owner", "admin"],
+  },
+  {
+    name: "Cài đặt quán",
+    path: "/dashboard/settings",
+    icon: Settings,
     roles: ["owner", "admin"],
   },
   {

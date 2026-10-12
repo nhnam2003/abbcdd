@@ -68,6 +68,9 @@ export class FirestoreOrgRepository implements IOrgRepository {
       phone: data.phone as string | undefined,
       plan: data.plan as string | undefined,
       ownerUid: data.ownerUid as string | undefined,
+      bankBin: data.bankBin as string | undefined,
+      accountNumber: data.accountNumber as string | undefined,
+      accountName: data.accountName as string | undefined,
       createdAt: data.createdAt as string | undefined,
     };
   }

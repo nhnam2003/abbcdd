@@ -212,4 +212,17 @@ export async function createMonthlyInvoices(month: string, picks: { studentId: s
   return { created, skipped };
 }
 
+// F1-05: log mỗi lần in biên lai (để dành audit F3-04).
+export async function logReceiptPrint(invoiceId: string, byUid: string): Promise<void> {
+  const orgId = identityGetOrgId();
+  if (!orgId) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+  const d = getFirebaseDb();
+  if (!d) return;
+  await addDoc(collection(d, "print_logs"), {
+    orgId,
+    invoiceId,
+    byUid,
+    at: nowISO(),
+  });
+}
 export type { Invoice, InvoiceStatus };

@@ -53,6 +53,9 @@ export interface OrgProfile {
   phone?: string;
   plan?: string;
   ownerUid?: string;
+  bankBin?: string;
+  accountNumber?: string;
+  accountName?: string;
   createdAt?: string;
 }
 

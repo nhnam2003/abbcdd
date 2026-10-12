@@ -5,13 +5,14 @@ import { useAuth } from "@/context/auth-context";
 import { BillingService, Invoice } from "@/services/billing.service";
 import { StudentService, Student } from "@/services/student.service";
 import { ClassService, GuitarClass } from "@/services/class.service";
-import { Plus, RefreshCw, Edit2, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Edit2, Trash2, Printer } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
 import Modal from "@/components/ui/modal";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
+import ReceiptModal from "@/components/ui/receipt-modal";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import EmptyState from "@/components/ui/empty-state";
@@ -19,9 +20,9 @@ import Badge from "@/components/ui/badge";
 import { Table, TableHead, TableRow, TableCell } from "@/components/ui/table";
 
 export default function BillingPage() {
-  const { user } = useAuth();
+  const { user, org } = useAuth();
   const toast = useToast();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === "admin" || user?.role === "owner";
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<GuitarClass[]>([]);
@@ -30,6 +31,7 @@ export default function BillingPage() {
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [receiptInvoice, setReceiptInvoice] = useState<Invoice | null>(null);
   const [deletingInvoice, setDeletingInvoice] = useState<Invoice | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -393,6 +395,11 @@ export default function BillingPage() {
                     </Button>
                     {isAdmin && (
                       <>
+                        {inv.status === "paid" && (
+                          <Button variant="ghost" size="icon" onClick={() => setReceiptInvoice(inv)} title="In biên lai">
+                            <Printer className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                         <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(inv)} title="Sửa hóa đơn">
                           <Edit2 className="h-3.5 w-3.5" />
                         </Button>
@@ -493,6 +500,19 @@ export default function BillingPage() {
         onConfirm={confirmDelete}
         onCancel={() => setDeletingInvoice(null)}
       />
+      {receiptInvoice && (
+        <ReceiptModal
+          invoice={receiptInvoice}
+          org={org}
+          collectorName={user?.displayName || user?.email || "Thu ngân"}
+          onClose={() => setReceiptInvoice(null)}
+          onPrinted={() => {
+            import("@/modules/billing/container").then((m) =>
+              m.logReceiptPrint(receiptInvoice.id, user?.uid ?? "").catch(() => {})
+            );
+          }}
+        />
+      )}
       {showBatchModal && (
         <Modal title="Tạo phí hàng loạt theo tháng" onClose={() => setShowBatchModal(false)}>
           <div className="mt-4 space-y-4">

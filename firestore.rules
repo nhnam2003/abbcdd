@@ -83,7 +83,7 @@ service cloud.firestore {
     }
 
     function isValidOrg(data) {
-      return hasOnlyAllowedFields(['name', 'active', 'setupCompleted', 'plan', 'ownerUid', 'logoUrl', 'bannerUrl', 'address', 'phone', 'createdAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['name', 'active', 'setupCompleted', 'plan', 'ownerUid', 'logoUrl', 'bannerUrl', 'address', 'phone', 'bankBin', 'accountNumber', 'accountName', 'createdAt', 'serverCreatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.active is bool
         && data.setupCompleted is bool
@@ -148,7 +148,7 @@ service cloud.firestore {
         || (isAuthenticated() && (userRole() == 'owner' || userRole() == 'admin')
           && userOrg() == orgId && isValidOrg(request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'logoUrl', 'bannerUrl', 'address', 'phone', 'setupCompleted']));
+            .hasOnly(['name', 'logoUrl', 'bannerUrl', 'address', 'phone', 'bankBin', 'accountNumber', 'accountName', 'setupCompleted']));
       allow delete: if isSuperadmin();
     }
 
@@ -225,6 +225,13 @@ service cloud.firestore {
       allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
       allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
       allow update, delete: if isSuperadmin();
+    }
+
+    // print_logs (F1-05): chủ/admin ghi khi in, không sửa/xóa (để dành audit F3-04).
+    match /print_logs/{id} {
+      allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
+      allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
+      allow update, delete: if false;
     }
 
     match /enrollments/{id} {
