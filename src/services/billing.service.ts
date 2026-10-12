@@ -40,7 +40,14 @@ export const BillingService = {
   },
   async updateInvoice(id: string, input: Partial<Omit<Invoice, "id">>): Promise<void> {
     try {
-      await getInvoiceRepo().update(id, input);
+      const patch = { ...input };
+      if (input.month && !input.monthKey) {
+        const { InvoiceMonth } = await import("@/shared/kernel/value-object");
+        const m = InvoiceMonth.create(input.month);
+        patch.month = m.month;
+        patch.monthKey = m.monthKey;
+      }
+      await getInvoiceRepo().update(id, patch);
     } catch (e) {
       throw new Error(toUserMessage(e));
     }

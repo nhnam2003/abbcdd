@@ -3,6 +3,8 @@
 
 import { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, orderBy, onSnapshot } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { identityGetOrgId } from "@/modules/identity/container";
+import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
 import { ConflictError } from "@/shared/kernel/result";
 import { validateInvoiceInput, type Invoice, type InvoiceStatus } from "./domain";
@@ -26,7 +28,8 @@ function db() {
 function fromDoc(id: string, data: Record<string, unknown>): Invoice {
   const month = data.month as string;
   return {
-    id, studentId: data.studentId as string, studentName: data.studentName as string,
+    id, orgId: data.orgId as string | undefined,
+    studentId: data.studentId as string, studentName: data.studentName as string,
     classId: data.classId as string, className: data.className as string, month,
     monthKey: (data.monthKey as string) ?? month, amount: data.amount as number,
     discount: data.discount as number | undefined, paymentMethod: data.paymentMethod as string | undefined,
@@ -46,19 +49,25 @@ function writeLocal(v: Invoice[]): void {
 
 class FirestoreInvoiceRepo implements IInvoiceRepository {
   async list(): Promise<Invoice[]> {
-    const snap = await getDocs(query(collection(db(), "invoices"), orderBy("monthKey", "desc")));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const snap = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), orderBy("monthKey", "desc")));
     return snap.docs.map((d) => fromDoc(d.id, d.data()));
   }
   async listByStudent(sid: string): Promise<Invoice[]> {
-    const snap = await getDocs(query(collection(db(), "invoices"), where("studentId", "==", sid), orderBy("monthKey", "desc")));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const snap = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), where("studentId", "==", sid), orderBy("monthKey", "desc")));
     return snap.docs.map((d) => fromDoc(d.id, d.data()));
   }
   async create(input: Omit<Invoice, "id">): Promise<Invoice> {
-    const dup = await getDocs(query(collection(db(), "invoices"), where("studentId", "==", input.studentId), where("classId", "==", input.classId), where("monthKey", "==", input.monthKey)));
+    const org = identityGetOrgId();
+    if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+    const dup = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), where("studentId", "==", input.studentId), where("classId", "==", input.classId), where("monthKey", "==", input.monthKey)));
     if (!dup.empty) throw new ConflictError(`Đã có hóa đơn tháng ${input.month} cho học viên này.`);
-    const payload = { ...input, createdAt: nowISO() };
+    const payload = { ...input, orgId: org, createdAt: nowISO() };
     const ref = await addDoc(collection(db(), "invoices"), payload);
-    return { ...input, id: ref.id, createdAt: payload.createdAt };
+    return { ...input, orgId: org, id: ref.id, createdAt: payload.createdAt };
   }
   async update(id: string, patch: Partial<Omit<Invoice, "id">>): Promise<void> {
     await updateDoc(doc(db(), "invoices", id), patch);
@@ -70,7 +79,12 @@ class FirestoreInvoiceRepo implements IInvoiceRepository {
     await deleteDoc(doc(db(), "invoices", id));
   }
   subscribe(cb: (list: Invoice[]) => void): () => void {
-    return onSnapshot(query(collection(db(), "invoices"), orderBy("monthKey", "desc")), (s) => cb(s.docs.map((d) => fromDoc(d.id, d.data()))));
+    const org = identityGetOrgId();
+    if (!org) {
+      cb([]);
+      return () => {};
+    }
+    return onSnapshot(query(collection(db(), "invoices"), where("orgId", "==", org), orderBy("monthKey", "desc")), (s) => cb(s.docs.map((d) => fromDoc(d.id, d.data()))));
   }
 }
 
@@ -116,27 +130,75 @@ export function getInvoiceRepo(): IInvoiceRepository {
   const local = new LocalInvoiceRepo();
   repo = {
     async list() {
-      try { const l = await cloud.list(); writeLocal(l); return l; } catch { return local.list(); }
+      try {
+        const l = await cloud.list();
+        writeLocal(l);
+        return scoped(l);
+      } catch { return local.list(); }
     },
-    listByStudent: (sid) => cloud.listByStudent(sid).catch(() => local.listByStudent(sid)),
+    listByStudent: async (sid) => {
+      const l = await cloud.listByStudent(sid).catch(() => local.listByStudent(sid));
+      return scoped(l);
+    },
     async create(input) {
       const { month, monthKey } = validateInvoiceInput(input);
-      try { return await cloud.create({ ...input, month, monthKey }); }
+      const orgId = identityGetOrgId();
+      if (!orgId) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+      try { return await cloud.create({ ...input, month, monthKey, orgId }); }
       catch {
         // Offline → queue để flush sau (P3-05), vẫn trả về bản local tạm.
         const { enqueueInvoiceCreate } = await import("@/shared/infra/cache/offline-queue");
-        enqueueInvoiceCreate({ ...input, month, monthKey, createdAt: nowISO() });
-        return local.create({ ...input, month, monthKey });
+        enqueueInvoiceCreate({ ...input, month, monthKey, orgId, createdAt: nowISO() });
+        return local.create({ ...input, month, monthKey, orgId });
       }
     },
-    update: (id, p) => cloud.update(id, p),
-    updateStatus: (id, s) => cloud.updateStatus(id, s).catch(() => local.updateStatus(id, s)),
-    delete: (id) => cloud.delete(id).catch(() => local.delete(id)),
+    update: async (id, p) => {
+      await assertSameOrg(async () => {
+        const all = await cloud.list().catch(() => []);
+        return all.find((i) => i.id === id) ?? null;
+      });
+      return cloud.update(id, p);
+    },
+    updateStatus: async (id, s) => {
+      try {
+        await assertSameOrg(async () => {
+          const all = await cloud.list().catch(() => []);
+          return all.find((i) => i.id === id) ?? null;
+        });
+        return await cloud.updateStatus(id, s);
+      } catch {
+        return local.updateStatus(id, s);
+      }
+    },
+    delete: async (id) => {
+      try {
+        await assertSameOrg(async () => {
+          const all = await cloud.list().catch(() => []);
+          return all.find((i) => i.id === id) ?? null;
+        });
+        return await cloud.delete(id);
+      } catch {
+        return local.delete(id);
+      }
+    },
     subscribe(cb) {
-      try { return cloud.subscribe((l) => { writeLocal(l); cb(l); }); } catch { return local.subscribe(cb); }
+      try { return cloud.subscribe((l) => { writeLocal(l); cb(scoped(l)); }); } catch { return local.subscribe(cb); }
     },
   };
   return repo;
+}
+
+// M0: lọc theo org (doc chưa có orgId vẫn hiện trong lúc chuyển đổi).
+function scoped(list: Invoice[]): Invoice[] {
+  const orgId = identityGetOrgId();
+  if (!orgId) return [];
+  return list.filter((i) => i.orgId === undefined || i.orgId === orgId);
+}
+
+async function assertSameOrg(find: () => Promise<Invoice | null>): Promise<void> {
+  const orgId = identityGetOrgId();
+  const doc = await find();
+  if (!doc || (doc.orgId !== undefined && doc.orgId !== orgId)) throw new PermissionError();
 }
 
 // Use-cases mỏng gọi từ presentation/services-facade.

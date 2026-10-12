@@ -1,21 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/context/auth-context";
 import { BillingService, Invoice } from "@/services/billing.service";
 import { StudentService, Student } from "@/services/student.service";
 import { ClassService, GuitarClass } from "@/services/class.service";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Edit2, Trash2 } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
 import Modal from "@/components/ui/modal";
-import Loading from "@/components/ui/loading";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
 import { Table, TableHead, TableRow, TableCell } from "@/components/ui/table";
 
 export default function BillingPage() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const isAdmin = user?.role === "admin";
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<GuitarClass[]>([]);
@@ -23,6 +29,65 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [deletingInvoice, setDeletingInvoice] = useState<Invoice | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // P1-02: tạo phí hàng loạt theo tháng
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [batchMonth, setBatchMonth] = useState(
+    `${new Date().getMonth() + 1}/${new Date().getFullYear()}`
+  );
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchResult, setBatchResult] = useState<{ created: number; skipped: number } | null>(null);
+
+  const batchPreview = (() => {
+    const key = toMonthKey(batchMonth);
+    if (!key.match(/^\d{4}-\d{2}$/)) return null;
+    let create = 0;
+    let skip = 0;
+    for (const cls of classes) {
+      if (!cls.active) continue;
+      for (const sid of cls.studentIds) {
+        const exists = invoices.some(
+          (inv) => inv.studentId === sid && inv.classId === cls.id && inv.monthKey === key
+        );
+        if (exists) skip++;
+        else create++;
+      }
+    }
+    return { create, skip };
+  })();
+
+  const handleBatchCreate = async () => {
+    if (!batchPreview) return;
+    setBatchRunning(true);
+    try {
+      const picks: { studentId: string; studentName: string; classId: string; className: string; amount: number }[] = [];
+      for (const cls of classes) {
+        if (!cls.active) continue;
+        for (const sid of cls.studentIds) {
+          const st = students.find((s) => s.id === sid);
+          picks.push({
+            studentId: sid,
+            studentName: st?.name || "Học viên",
+            classId: cls.id,
+            className: cls.name,
+            amount: cls.tuitionRate,
+          });
+        }
+      }
+      const result = await BillingService.createMonthlyInvoices(batchMonth, picks);
+      setBatchResult(result);
+      setInvoices(await BillingService.getAllInvoices());
+      toast.success(`Đã tạo ${result.created} hóa đơn (bỏ qua ${result.skipped} trùng).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không tạo được phí tháng.");
+    } finally {
+      setBatchRunning(false);
+    }
+  };
 
   const [filterStatus, setFilterStatus] = useState<"all" | "paid" | "pending">("all");
 
@@ -57,12 +122,13 @@ export default function BillingPage() {
         }
       } catch (err) {
         console.error(err);
+        toast.error("Không tải được dữ liệu. Kiểm tra mạng rồi thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadData();
-  }, []);
+  }, [toast]);
 
   const handleToggleStatus = async (invoiceId: string, currentStatus: "paid" | "pending") => {
     const newStatus = currentStatus === "paid" ? "pending" : "paid";
@@ -72,44 +138,129 @@ export default function BillingPage() {
         prev.map(inv =>
           inv.id === invoiceId
             ? { ...inv, status: newStatus, paidAt: newStatus === "paid" ? new Date().toISOString() : undefined }
-            : inv
-        )
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  };
+          : inv
+          )
+        );
+        toast.success(newStatus === "paid" ? "Đã ghi nhận thanh toán." : "Đã chuyển sang chưa đóng.");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Không đổi được trạng thái.");
+      }
+    };
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setFormError(null);
     try {
       const selectedStudent = students.find(s => s.id === formData.studentId);
       const selectedClass = classes.find(c => c.id === formData.classId);
 
-      const newInv = await BillingService.createInvoice({
-        studentId: formData.studentId,
-        studentName: selectedStudent?.name || "Học viên",
-        classId: formData.classId,
-        className: selectedClass?.name || "Lớp học Guitar",
-        month: formData.month,
-        amount: formData.amount,
-        status: formData.status,
-        paidAt: formData.status === "paid" ? new Date().toISOString() : undefined,
-      });
+      if (editingInvoice) {
+        await BillingService.updateInvoice(editingInvoice.id, {
+          studentId: formData.studentId,
+          studentName: selectedStudent?.name || editingInvoice.studentName,
+          classId: formData.classId,
+          className: selectedClass?.name || editingInvoice.className,
+          month: formData.month,
+          amount: formData.amount,
+          status: formData.status,
+          paidAt: formData.status === "paid" ? new Date().toISOString() : undefined,
+        });
+        setInvoices(prev =>
+          prev
+            .map(inv =>
+              inv.id === editingInvoice.id
+                ? {
+                    ...inv,
+                    studentId: formData.studentId,
+                    studentName: selectedStudent?.name || inv.studentName,
+                    classId: formData.classId,
+                    className: selectedClass?.name || inv.className,
+                    month: formData.month,
+                    monthKey: toMonthKey(formData.month),
+                    amount: formData.amount,
+                    status: formData.status,
+                    paidAt: formData.status === "paid" ? new Date().toISOString() : undefined,
+                  }
+                : inv
+            )
+            .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+        );
+      } else {
+        const newInv = await BillingService.createInvoice({
+          studentId: formData.studentId,
+          studentName: selectedStudent?.name || "Học viên",
+          classId: formData.classId,
+          className: selectedClass?.name || "Lớp học Guitar",
+          month: formData.month,
+          amount: formData.amount,
+          status: formData.status,
+          paidAt: formData.status === "paid" ? new Date().toISOString() : undefined,
+        });
+        setInvoices(prev =>
+          [...prev, newInv].sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+        );
+      }
 
-      setInvoices([newInv, ...invoices]);
       setShowModal(false);
+      setEditingInvoice(null);
+      toast.success(editingInvoice ? "Đã lưu thay đổi." : "Đã tạo hóa đơn.");
     } catch (err) {
-      console.error(err);
+      setFormError(err instanceof Error ? err.message : "Không lưu được hóa đơn.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleOpenCreate = () => {
+    setEditingInvoice(null);
+    setFormError(null);
+    setFormData({
+      studentId: students[0]?.id || "",
+      classId: classes[0]?.id || "",
+      month: `${new Date().getMonth() + 1}/${new Date().getFullYear()}`,
+      amount: classes[0]?.tuitionRate ?? 800000,
+      status: "pending",
+    });
+    setShowModal(true);
+  };
+
+  const handleOpenEdit = (inv: Invoice) => {
+    setEditingInvoice(inv);
+    setFormError(null);
+    setFormData({
+      studentId: inv.studentId,
+      classId: inv.classId,
+      month: inv.month,
+      amount: inv.amount,
+      status: inv.status,
+    });
+    setShowModal(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!deletingInvoice) return;
+    setDeleting(true);
+    try {
+      await BillingService.deleteInvoice(deletingInvoice.id);
+      setInvoices(prev => prev.filter(inv => inv.id !== deletingInvoice.id));
+      setDeletingInvoice(null);
+      toast.success("Đã xóa hóa đơn.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không xóa được hóa đơn.");
+    } finally {
+      setDeleting(false);
     }
   };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(amount);
   };
+
+  function toMonthKey(month: string): string {
+    const m = month.trim().match(/^(\d{1,2})\/(\d{4})$/);
+    return m ? `${m[2]}-${m[1].padStart(2, "0")}` : month;
+  }
 
   const totalPaid = invoices.filter(inv => inv.status === "paid").reduce((sum, inv) => sum + inv.amount, 0);
   const totalPending = invoices.filter(inv => inv.status === "pending").reduce((sum, inv) => sum + inv.amount, 0);
@@ -120,7 +271,14 @@ export default function BillingPage() {
   });
 
   if (loading) {
-    return <Loading />;
+    return (
+      <div className="space-y-6">
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Quản lý Học phí</h2>
+        </div>
+        <TableSkeleton rows={6} cols={6} />
+      </div>
+    );
   }
 
   return (
@@ -130,10 +288,17 @@ export default function BillingPage() {
           <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Quản lý Học phí</h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">Tạo hóa đơn, theo dõi trạng thái thanh toán và quản lý doanh thu lớp học.</p>
         </div>
-        <Button size="lg" className="w-full sm:w-auto" onClick={() => setShowModal(true)}>
-          <Plus className="h-4 w-4" />
-          Tạo hóa đơn học phí
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+          {isAdmin && (
+            <Button size="lg" variant="outline" className="w-full sm:w-auto" onClick={() => { setShowBatchModal(true); setBatchResult(null); }}>
+              Tạo phí tháng
+            </Button>
+          )}
+          <Button size="lg" className="w-full sm:w-auto" onClick={handleOpenCreate}>
+            <Plus className="h-4 w-4" />
+            Tạo hóa đơn học phí
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -199,14 +364,26 @@ export default function BillingPage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="text-center">
-                  <Button
-                    variant={inv.status === "paid" ? "rose" : "emerald"}
-                    size="sm"
-                    onClick={() => handleToggleStatus(inv.id, inv.status)}
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                    {inv.status === "paid" ? "Đổi sang Chưa đóng" : "Xác nhận Đã đóng"}
-                  </Button>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <Button
+                      variant={inv.status === "paid" ? "rose" : "emerald"}
+                      size="sm"
+                      onClick={() => handleToggleStatus(inv.id, inv.status)}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      {inv.status === "paid" ? "Đổi sang Chưa đóng" : "Xác nhận Đã đóng"}
+                    </Button>
+                    {isAdmin && (
+                      <>
+                        <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(inv)} title="Sửa hóa đơn">
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="danger" size="icon" onClick={() => setDeletingInvoice(inv)} title="Xóa hóa đơn">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -219,8 +396,11 @@ export default function BillingPage() {
       )}
 
       {showModal && (
-        <Modal title="Tạo hóa đơn học phí mới" onClose={() => setShowModal(false)}>
+        <Modal title={editingInvoice ? "Sửa hóa đơn học phí" : "Tạo hóa đơn học phí mới"} onClose={() => { setShowModal(false); setEditingInvoice(null); }}>
           <form className="mt-4 space-y-4" onSubmit={handleCreateInvoice}>
+            {formError && (
+              <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">{formError}</p>
+            )}
             <Select
               label="Học viên nhận hóa đơn"
               value={formData.studentId}
@@ -276,14 +456,60 @@ export default function BillingPage() {
             </Select>
 
             <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setShowModal(false)}>
+              <Button variant="outline" onClick={() => { setShowModal(false); setEditingInvoice(null); }}>
                 Hủy bỏ
               </Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Đang tạo..." : "Tạo hóa đơn"}
+                {submitting ? "Đang lưu..." : editingInvoice ? "Lưu thay đổi" : "Tạo hóa đơn"}
               </Button>
             </div>
           </form>
+        </Modal>
+      )}
+      <ConfirmDialog
+        open={deletingInvoice !== null}
+        title="Xóa hóa đơn?"
+        message={deletingInvoice ? `Xóa hóa đơn tháng ${deletingInvoice.month} của ${deletingInvoice.studentName} (${formatCurrency(deletingInvoice.amount)})? Không thể hoàn tác.` : ""}
+        confirmLabel="Xóa hóa đơn"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingInvoice(null)}
+      />
+      {showBatchModal && (
+        <Modal title="Tạo phí hàng loạt theo tháng" onClose={() => setShowBatchModal(false)}>
+          <div className="mt-4 space-y-4">
+            <Input
+              label="Tháng cần tạo"
+              type="text"
+              placeholder="9/2026"
+              value={batchMonth}
+              onChange={(e) => { setBatchMonth(e.target.value); setBatchResult(null); }}
+            />
+            {batchPreview ? (
+              <p className="rounded-xl bg-neutral-50 p-3 text-xs text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">
+                Sẽ tạo <span className="font-bold text-neutral-900 dark:text-white">{batchPreview.create}</span> hóa đơn,
+                bỏ qua <span className="font-bold">{batchPreview.skip}</span> (đã có).
+                Chỉ tính lớp đang hoạt động.
+              </p>
+            ) : (
+              <p className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">
+                Tháng phải dạng M/YYYY (VD 9/2026).
+              </p>
+            )}
+            {batchResult && (
+              <p className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-700">
+                Đã tạo {batchResult.created}, bỏ qua {batchResult.skipped} hóa đơn trùng.
+              </p>
+            )}
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="outline" onClick={() => setShowBatchModal(false)}>
+                Đóng
+              </Button>
+              <Button onClick={handleBatchCreate} disabled={batchRunning || !batchPreview || batchPreview.create === 0}>
+                {batchRunning ? "Đang tạo..." : "Xác nhận tạo"}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

@@ -5,6 +5,7 @@ import { ValidationError } from "@/shared/kernel/result";
 export type InvoiceStatus = "paid" | "pending";
 export interface Invoice {
   id: string;
+  orgId?: string;
   studentId: string;
   studentName: string;
   classId: string;
