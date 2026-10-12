@@ -14,6 +14,7 @@ import {
   LogOut,
   User,
   GraduationCap,
+  Wallet,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -58,6 +59,12 @@ const menuItems = [
     name: "Giáo viên",
     path: "/dashboard/teachers",
     icon: GraduationCap,
+    roles: ["owner", "admin"],
+  },
+  {
+    name: "Lương GV",
+    path: "/dashboard/payroll",
+    icon: Wallet,
     roles: ["owner", "admin"],
   },
   {
