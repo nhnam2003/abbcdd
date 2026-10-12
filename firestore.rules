@@ -211,9 +211,23 @@ service cloud.firestore {
       allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // payrolls + advances (F1-02): chỉ chủ/admin cùng org. GV không đọc lương.
-    match /payrolls/{id} {
+    // payrolls + advances (F1-02) và packages + packageLedger (F1-03):
+    // chỉ chủ/admin cùng org.
+    match /packages/{id} {
       allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
+      allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
+      allow update: if isSuperadmin()
+        || (isOrgManager() && createInOwnOrg() && request.resource.data.orgId == resource.data.orgId);
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
+    }
+
+    match /packageLedger/{id} {
+      allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
+      allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
+      allow update, delete: if isSuperadmin();
+    }
+
+    match /payrolls/{id} {      allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
       allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
       allow update: if isSuperadmin()
         || (isOrgManager() && createInOwnOrg() && request.resource.data.orgId == resource.data.orgId);

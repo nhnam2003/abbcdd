@@ -64,10 +64,18 @@ export default function BillingPage() {
     if (!batchPreview) return;
     setBatchRunning(true);
     try {
+      const { hasActivePackage } = await import("@/modules/packages/container");
+      const today = new Date().toISOString().split("T")[0];
+      let packagedSkipped = 0;
       const picks: { studentId: string; studentName: string; classId: string; className: string; amount: number }[] = [];
       for (const cls of classes) {
         if (!cls.active) continue;
         for (const sid of cls.studentIds) {
+          // F1-03: HV đang dùng gói buổi thì không sinh phí tháng.
+          if (await hasActivePackage(sid, cls.id, today).catch(() => false)) {
+            packagedSkipped++;
+            continue;
+          }
           const st = students.find((s) => s.id === sid);
           picks.push({
             studentId: sid,
@@ -81,7 +89,9 @@ export default function BillingPage() {
       const result = await BillingService.createMonthlyInvoices(batchMonth, picks);
       setBatchResult(result);
       setInvoices(await BillingService.getAllInvoices());
-      toast.success(`Đã tạo ${result.created} hóa đơn (bỏ qua ${result.skipped} trùng).`);
+      toast.success(
+        `Đã tạo ${result.created} hóa đơn (bỏ qua ${result.skipped} trùng${packagedSkipped > 0 ? ` + ${packagedSkipped} gói buổi` : ""}).`
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không tạo được phí tháng.");
     } finally {

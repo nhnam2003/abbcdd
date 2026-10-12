@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { StudentService, Student } from "@/services/student.service";
-import { Plus, Edit2, Trash2, User, Phone, Mail, GraduationCap, Calendar, Search } from "lucide-react";
+import { Plus, Edit2, Trash2, User, Phone, Mail, GraduationCap, Calendar, Search, Ticket } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
@@ -22,6 +22,28 @@ const initialFormData = {
   email: "",
 };
 
+import type { SessionPackage } from "@/modules/packages/domain";
+import { packageStatus, remainingSessions } from "@/modules/packages/domain";
+
+function PkgRow({ pkg, onExtend }: { pkg: SessionPackage; onExtend: () => void }) {
+  const st = packageStatus(pkg);
+  const label = st === "active" ? "Đang dùng" : st === "depleted" ? "Hết buổi" : "Hết hạn";
+  const cls = st === "active" ? "text-emerald-600" : "text-rose-500";
+  return (
+    <div className="flex items-center justify-between rounded-lg bg-neutral-50 px-3 py-2 text-xs dark:bg-neutral-950">
+      <span>
+        Gói {pkg.totalSessions} buổi · còn <span className={`font-bold ${cls}`}>{remainingSessions(pkg)}</span>
+        <span className="text-neutral-400"> · hết hạn {pkg.expiryDate} · {label}</span>
+      </span>
+      {st !== "active" && (
+        <Button variant="outline" size="sm" onClick={onExtend}>
+          Gia hạn +3 tháng
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function StudentsPage() {
   const toast = useToast();
   const [students, setStudents] = useState<Student[]>([]);
@@ -35,6 +57,7 @@ export default function StudentsPage() {
       try {
         const data = await StudentService.getAllStudents();
         setStudents(data);
+        await loadPackages(data);
       } catch {
         toast.error("Không tải được danh sách. Kiểm tra mạng rồi thử lại.");
       } finally {
@@ -68,6 +91,36 @@ export default function StudentsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteCounts, setDeleteCounts] = useState<{ invoices: number; sheets: number } | null>(null);
 
+  // F1-03: gói buổi
+  const [pkgMap, setPkgMap] = useState<Record<string, { left: number; total: number; expiry: string }>>({});
+  const [pkgStudent, setPkgStudent] = useState<Student | null>(null);
+  const [pkgList, setPkgList] = useState<import("@/modules/packages/domain").SessionPackage[]>([]);
+  const [pkgForm, setPkgForm] = useState({ sessions: 12, months: 3, price: 0 });
+  const [selling, setSelling] = useState(false);
+
+  async function loadPackages(list: Student[]) {
+    try {
+      const { getPackageRepo } = await import("@/modules/packages/container");
+      const { packageStatus, remainingSessions } = await import("@/modules/packages/domain");
+      const today = new Date().toISOString().split("T")[0];
+      const all = await getPackageRepo().listAll().catch(() => []);
+      const map: Record<string, { left: number; total: number; expiry: string }> = {};
+      for (const s of list) {
+        const actives = all
+          .filter((p) => p.studentId === s.id && packageStatus(p, today) === "active")
+          .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+        if (actives.length > 0) {
+          map[s.id] = {
+            left: remainingSessions(actives[0]),
+            total: actives[0].totalSessions,
+            expiry: actives[0].expiryDate,
+          };
+        }
+      }
+      setPkgMap(map);
+    } catch {}
+  }
+
   // P1-05: search/filter/paginate
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -100,6 +153,71 @@ export default function StudentsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const openPackages = async (s: Student) => {
+    setPkgStudent(s);
+    try {
+      const { getPackageRepo } = await import("@/modules/packages/container");
+      setPkgList(await getPackageRepo().listByStudent(s.id));
+    } catch {
+      setPkgList([]);
+    }
+  };
+
+  const handleSell = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pkgStudent) return;
+    setSelling(true);
+    try {
+      const { getPackageRepo } = await import("@/modules/packages/container");
+      const { BillingService } = await import("@/services/billing.service");
+      const today = new Date();
+      const expiry = new Date(today);
+      expiry.setMonth(expiry.getMonth() + pkgForm.months);
+      const startDate = today.toISOString().split("T")[0];
+      await getPackageRepo().create({
+        studentId: pkgStudent.id,
+        studentName: pkgStudent.name,
+        totalSessions: pkgForm.sessions,
+        price: Number(pkgForm.price),
+        startDate,
+        expiryDate: expiry.toISOString().split("T")[0],
+      });
+      // Thu 1 lần lúc bán (hóa đơn 1 lần, không sinh phí tháng).
+      const month = `${today.getMonth() + 1}/${today.getFullYear()}`;
+      await BillingService.createInvoice({
+        studentId: pkgStudent.id,
+        studentName: pkgStudent.name,
+        classId: "",
+        className: `Gói ${pkgForm.sessions} buổi`,
+        month,
+        amount: Number(pkgForm.price),
+        status: "pending",
+      }).catch(() => null);
+      setPkgList(await getPackageRepo().listByStudent(pkgStudent.id));
+      const data = await StudentService.getAllStudents();
+      setStudents(data);
+      await loadPackages(data);
+      toast.success(`Đã bán gói ${pkgForm.sessions} buổi + tạo hóa đơn 1 lần.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không bán được gói.");
+    } finally {
+      setSelling(false);
+    }
+  };
+
+  const handleExtend = async (pkgId: string, expiryDate: string) => {
+    try {
+      const { getPackageRepo } = await import("@/modules/packages/container");
+      const base = expiryDate > new Date().toISOString().split("T")[0] ? new Date(expiryDate) : new Date();
+      base.setMonth(base.getMonth() + 3);
+      await getPackageRepo().update(pkgId, { expiryDate: base.toISOString().split("T")[0] });
+      if (pkgStudent) setPkgList(await getPackageRepo().listByStudent(pkgStudent.id));
+      toast.success("Đã gia hạn thêm 3 tháng.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không gia hạn được.");
+    }
+  };
 
   const handleDelete = async (id: string) => {
     setDeletingId(id);
@@ -225,6 +343,9 @@ export default function StudentsPage() {
                 </div>
 
                 <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon" onClick={() => openPackages(student)} title="Gói buổi">
+                    <Ticket className="h-3.5 w-3.5" />
+                  </Button>
                   <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(student)} title="Chỉnh sửa">
                     <Edit2 className="h-3.5 w-3.5" />
                   </Button>
@@ -253,6 +374,14 @@ export default function StudentsPage() {
                   <Calendar className="h-4 w-4 text-neutral-400" />
                   <span>Ngày nhập học: {student.joinDate}</span>
                 </div>
+                {pkgMap[student.id] && (
+                  <div className="flex items-center gap-2">
+                    <Ticket className="h-4 w-4 text-neutral-400" />
+                    <span>
+                      Gói: còn {pkgMap[student.id].left}/{pkgMap[student.id].total} buổi (hết hạn {pkgMap[student.id].expiry})
+                    </span>
+                  </div>
+                )}
               </div>
             </Card>
           ))
@@ -358,6 +487,39 @@ export default function StudentsPage() {
         onConfirm={confirmDelete}
         onCancel={() => { setDeletingId(null); setDeleteCounts(null); }}
       />
+      {pkgStudent && (
+        <Modal title={`Gói buổi — ${pkgStudent.name}`} onClose={() => setPkgStudent(null)}>
+          <div className="mt-4 space-y-4">
+            {pkgList.length > 0 ? (
+              <div className="space-y-2">
+                {pkgList.map((p) => (
+                  <PkgRow key={p.id} pkg={p} onExtend={() => handleExtend(p.id, p.expiryDate)} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-neutral-400">Chưa có gói nào (đang trả theo tháng).</p>
+            )}
+            <form className="grid grid-cols-3 gap-3 border-t border-neutral-100 pt-4 dark:border-neutral-800" onSubmit={handleSell}>
+              <Select label="Số buổi" value={String(pkgForm.sessions)} onChange={(e) => setPkgForm({ ...pkgForm, sessions: Number(e.target.value) })}>
+                <option value="12">12 buổi</option>
+                <option value="24">24 buổi</option>
+                <option value="48">48 buổi</option>
+              </Select>
+              <Select label="Hạn dùng" value={String(pkgForm.months)} onChange={(e) => setPkgForm({ ...pkgForm, months: Number(e.target.value) })}>
+                <option value="3">3 tháng</option>
+                <option value="6">6 tháng</option>
+                <option value="12">12 tháng</option>
+              </Select>
+              <Input label="Giá gói (VND)" type="number" required value={pkgForm.price} onChange={(e) => setPkgForm({ ...pkgForm, price: Number(e.target.value) })} />
+              <div className="col-span-3 flex justify-end">
+                <Button type="submit" disabled={selling}>
+                  {selling ? "Đang bán..." : "Bán gói + tạo hóa đơn"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
