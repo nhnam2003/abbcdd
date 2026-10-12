@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import { ClassService, GuitarClass } from "@/services/class.service";
 import { StudentService, Student } from "@/services/student.service";
-import { AttendanceService, AttendanceRecord } from "@/services/attendance.service";
-import { Check, X, AlertCircle, Save, CheckCircle, Loader2 } from "lucide-react";
+import { AttendanceService, AttendanceRecord, AttendanceSheet } from "@/services/attendance.service";
+import { Check, X, AlertCircle, Save, CheckCircle, Loader2, Trash2 } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Select from "@/components/ui/select";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Loading from "@/components/ui/loading";
 import EmptyState from "@/components/ui/empty-state";
 import { Table, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
 
 type StatusToggleProps = {
   active: boolean;
@@ -45,6 +47,7 @@ function StatusToggle({ active, status, onClick, children }: StatusToggleProps) 
 }
 
 export default function AttendancePage() {
+  const toast = useToast();
   const [classes, setClasses] = useState<GuitarClass[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>("");
@@ -54,6 +57,14 @@ export default function AttendancePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // P1-07: tab lịch sử
+  const [tab, setTab] = useState<"take" | "history">("take");
+  const [historyMonth, setHistoryMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [historySheets, setHistorySheets] = useState<AttendanceSheet[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [deletingSheet, setDeletingSheet] = useState<AttendanceSheet | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     async function loadInitialData() {
@@ -129,11 +140,60 @@ export default function AttendancePage() {
     try {
       await AttendanceService.saveAttendanceSheet(selectedClassId, selectedDate, records);
       setSaveSuccess(true);
+      toast.success("Đã lưu điểm danh.");
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Không lưu được điểm danh.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== "history" || !selectedClassId || !historyMonth) return;
+    async function loadHistory() {
+      setHistoryLoading(true);
+      try {
+        const sheets = await AttendanceService.getSheetsByClassMonth(selectedClassId, historyMonth);
+        setHistorySheets(sheets);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setHistoryLoading(false);
+      }
+    }
+    loadHistory();
+  }, [tab, selectedClassId, historyMonth]);
+
+  const historyStats = (() => {
+    const map = new Map<string, { name: string; present: number; excused: number; absent: number; total: number }>();
+    for (const sheet of historySheets) {
+      for (const r of sheet.records) {
+        const cur = map.get(r.studentId) || { name: r.studentName, present: 0, excused: 0, absent: 0, total: 0 };
+        cur[r.status === "present" ? "present" : r.status === "excused" ? "excused" : "absent"]++;
+        cur.total++;
+        map.set(r.studentId, cur);
+      }
+    }
+    return [...map.entries()].map(([id, s]) => ({
+      id,
+      ...s,
+      rate: s.total ? Math.round((s.present / s.total) * 100) : 0,
+    }));
+  })();
+
+  const confirmDeleteSheet = async () => {
+    if (!deletingSheet) return;
+    setDeleting(true);
+    try {
+      await AttendanceService.deleteSheet(deletingSheet.classId, deletingSheet.date);
+      setHistorySheets(prev => prev.filter(s => !(s.classId === deletingSheet.classId && s.date === deletingSheet.date)));
+      setDeletingSheet(null);
+      toast.success("Đã xóa buổi điểm danh.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không xóa được buổi.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -148,7 +208,24 @@ export default function AttendancePage() {
         <p className="text-xs text-neutral-500 dark:text-neutral-400">Giảng viên chọn lớp học và ngày dạy để ghi nhận chuyên cần và nhận xét bài học.</p>
       </div>
 
-      <Card className="grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 sm:p-6 md:grid-cols-3">
+      <div className="flex gap-6 border-b border-neutral-200/50 dark:border-neutral-800/50">
+        {(["take", "history"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`border-b-2 pb-3 text-xs font-semibold transition-all ${tab === t
+                ? "border-brand text-brand-dark dark:border-brand-light dark:text-brand-light"
+                : "border-transparent text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
+              }`}
+          >
+            {t === "take" ? "Điểm danh" : "Lịch sử & Thống kê"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "take" ? (
+        <>
+          <Card className="grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 sm:p-6 md:grid-cols-3">
         <Select
           label="Chọn lớp học"
           value={selectedClassId}
@@ -307,6 +384,88 @@ export default function AttendancePage() {
           <EmptyState message="Không tìm thấy thông tin học viên để điểm danh trong lớp học này." />
         </Card>
       )}
+        </>
+      ) : (
+        <div className="space-y-6">
+          <Card className="grid grid-cols-1 items-end gap-4 p-4 sm:grid-cols-2 sm:p-6">
+            <Select
+              label="Lớp học"
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+            >
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>{cls.name}</option>
+              ))}
+            </Select>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Tháng</label>
+              <input
+                type="month"
+                value={historyMonth}
+                onChange={(e) => setHistoryMonth(e.target.value)}
+                className="mt-1 block w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-neutral-800 dark:bg-neutral-950 sm:text-xs"
+              />
+            </div>
+          </Card>
+
+          {historyLoading ? (
+            <Loading className="h-[20vh]" />
+          ) : historySheets.length > 0 ? (
+            <>
+              <div>
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                  Các buổi tháng {historyMonth} ({historySheets.length})
+                </p>
+                <div className="space-y-2">
+                  {historySheets.map((sheet) => (
+                    <div key={`${sheet.classId}_${sheet.date}`} className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs dark:border-neutral-800 dark:bg-neutral-900">
+                      <span className="font-semibold">Buổi {sheet.date} <span className="font-normal text-neutral-400">· {sheet.records.length} HV</span></span>
+                      <Button variant="danger" size="icon" onClick={() => setDeletingSheet(sheet)} title="Xóa buổi">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <Table>
+                <TableHead
+                  columns={[
+                    { label: "Học viên" },
+                    { label: "Có mặt", align: "center" },
+                    { label: "Có phép", align: "center" },
+                    { label: "Vắng", align: "center" },
+                    { label: "% Có mặt", align: "center" },
+                  ]}
+                />
+                <tbody>
+                  {historyStats.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-bold text-neutral-800 dark:text-neutral-200">{s.name}</TableCell>
+                      <TableCell className="text-center text-emerald-600">{s.present}</TableCell>
+                      <TableCell className="text-center text-amber-600">{s.excused}</TableCell>
+                      <TableCell className="text-center text-rose-500">{s.absent}</TableCell>
+                      <TableCell className="text-center font-bold">{s.rate}%</TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            </>
+          ) : (
+            <Card>
+              <EmptyState message="Tháng này chưa có buổi điểm danh nào." />
+            </Card>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={deletingSheet !== null}
+        title="Xóa buổi điểm danh?"
+        message={deletingSheet ? `Xóa buổi ${deletingSheet.date} (${deletingSheet.records.length} bản ghi)? Không thể hoàn tác.` : ""}
+        confirmLabel="Xóa buổi"
+        loading={deleting}
+        onConfirm={confirmDeleteSheet}
+        onCancel={() => setDeletingSheet(null)}
+      />
     </div>
   );
 }

@@ -3,11 +3,13 @@
 
 import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { identityGetOrgId } from "@/modules/identity/container";
+import { PermissionError } from "@/shared/kernel/result";
 import { nowISO, monthKeyFromDate, sheetId } from "@/shared/kernel/value-object";
 
 export type AttendanceStatus = "present" | "excused" | "absent";
 export interface AttendanceRecord { studentId: string; studentName: string; status: AttendanceStatus; note: string; }
-export interface AttendanceSheet { classId: string; date: string; monthKey: string; records: AttendanceRecord[]; updatedAt?: string; updatedBy?: string; }
+export interface AttendanceSheet { classId: string; date: string; monthKey: string; records: AttendanceRecord[]; orgId?: string; updatedAt?: string; updatedBy?: string; }
 
 export interface ISheetRepository {
   get(classId: string, date: string): Promise<AttendanceSheet | null>;
@@ -27,7 +29,7 @@ function db() {
 
 function fromData(data: Record<string, unknown>): AttendanceSheet {
   const date = data.date as string;
-  return { classId: data.classId as string, date, monthKey: (data.monthKey as string) ?? monthKeyFromDate(date), records: (data.records as AttendanceRecord[]) ?? [], updatedAt: data.updatedAt as string | undefined, updatedBy: data.updatedBy as string | undefined };
+  return { classId: data.classId as string, date, monthKey: (data.monthKey as string) ?? monthKeyFromDate(date), records: (data.records as AttendanceRecord[]) ?? [], orgId: data.orgId as string | undefined, updatedAt: data.updatedAt as string | undefined, updatedBy: data.updatedBy as string | undefined };
 }
 
 const A_KEY = "may_guitar_attendance";
@@ -45,15 +47,21 @@ class FirestoreSheetRepo implements ISheetRepository {
     return s.exists() ? fromData(s.data()) : null;
   }
   async listByClass(classId: string) {
-    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("classId", "==", classId)));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org), where("classId", "==", classId)));
     return snap.docs.map((d) => fromData(d.data())).sort((a, b) => b.date.localeCompare(a.date));
   }
   async listByClassMonth(classId: string, monthKey: string) {
-    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("classId", "==", classId), where("monthKey", "==", monthKey)));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org), where("classId", "==", classId), where("monthKey", "==", monthKey)));
     return snap.docs.map((d) => fromData(d.data())).sort((a, b) => b.date.localeCompare(a.date));
   }
   async listAll() {
-    const snap = await getDocs(collection(db(), "attendance_sheets"));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org)));
     return snap.docs.map((d) => fromData(d.data()));
   }
   async save(sheet: AttendanceSheet) {
@@ -97,12 +105,28 @@ export function getSheetRepo(): ISheetRepository {
   const cloud = new FirestoreSheetRepo();
   const local = new LocalSheetRepo();
   repo = {
-    get: (c, d) => cloud.get(c, d).catch(() => local.get(c, d)),
-    listByClass: (c) => cloud.listByClass(c).catch(() => local.listByClass(c)),
-    listByClassMonth: (c, m) => cloud.listByClassMonth(c, m).catch(() => local.listByClassMonth(c, m)),
-    listAll: () => cloud.listAll().catch(() => local.listAll()),
+    get: async (c, d) => {
+      const s = await cloud.get(c, d).catch(() => local.get(c, d));
+      return sameOrg(s) ? s : null;
+    },
+    listByClass: async (c) => {
+      const l = await cloud.listByClass(c).catch(() => local.listByClass(c));
+      return scoped(l);
+    },
+    listByClassMonth: async (c, m) => {
+      const l = await cloud.listByClassMonth(c, m).catch(() => local.listByClassMonth(c, m));
+      return scoped(l);
+    },
+    listAll: async () => {
+      const l = await cloud.listAll().catch(() => local.listAll());
+      return scoped(l);
+    },
     save: async (sheet) => {
-      const payload = { ...sheet, monthKey: monthKeyFromDate(sheet.date), updatedAt: nowISO() };
+      const orgId = identityGetOrgId();
+      if (!orgId) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
+      const existing = await cloud.get(sheet.classId, sheet.date).catch(() => null);
+      if (existing && existing.orgId !== undefined && existing.orgId !== orgId) throw new PermissionError();
+      const payload = { ...sheet, orgId, monthKey: monthKeyFromDate(sheet.date), updatedAt: nowISO() };
       try { await cloud.save(payload); }
       catch {
         const { enqueueAttendance } = await import("@/shared/infra/cache/offline-queue");
@@ -112,12 +136,32 @@ export function getSheetRepo(): ISheetRepository {
       }
       await local.save(payload).catch(() => {});
     },
-    delete: (c, d) => cloud.delete(c, d).catch(() => local.delete(c, d)),
+    delete: async (c, d) => {
+      const existing = await cloud.get(c, d).catch(() => null);
+      const orgId = identityGetOrgId();
+      if (existing && existing.orgId !== undefined && existing.orgId !== orgId) throw new PermissionError();
+      return cloud.delete(c, d).catch(() => local.delete(c, d));
+    },
     subscribe: (c, d, cb) => {
-      try { return cloud.subscribe(c, d, cb); } catch { return local.subscribe(c, d, cb); }
+      try {
+        return cloud.subscribe(c, d, (s) => cb(sameOrg(s) ? s : null));
+      } catch { return local.subscribe(c, d, cb); }
     },
   };
   return repo;
+}
+
+// M0: lọc theo org (sheet chưa có orgId vẫn hiện trong lúc chuyển đổi).
+function scoped(list: AttendanceSheet[]): AttendanceSheet[] {
+  const orgId = identityGetOrgId();
+  if (!orgId) return [];
+  return list.filter((s) => s.orgId === undefined || s.orgId === orgId);
+}
+
+function sameOrg(s: AttendanceSheet | null): boolean {
+  if (!s) return false;
+  const orgId = identityGetOrgId();
+  return s.orgId === undefined || s.orgId === orgId;
 }
 
 export async function getStudentStats(studentId: string): Promise<{ present: number; excused: number; absent: number; total: number; rate: number }> {
