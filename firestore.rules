@@ -3,24 +3,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Assumed Data Model (task-P3-03 / firestore.schema.md)
+    // Assumed Data Model (M0: đa tổ chức, chung DB + orgId)
     //
-    // users/{uid}: email:string, displayName:string, role:admin|teacher|student,
-    //   phoneNumber?:string, createdAt?:string
-    // students/{id}: name:string(1-100), parentName:string(1-100),
-    //   phoneNumber:string(9-15), email?:string, guitarLevel:enum,
-    //   joinDate:string YYYY-MM-DD, birthDate?:string, address?:string(<=500),
-    //   note?:string(<=2000), avatarUrl?:string https, createdAt?:string, updatedAt?:string
-    // classes/{id}: name:string(1-120), teacherId:string, teacherName:string(1-100),
-    //   studentIds:list[string]<=30, maxStudents:number 1-100,
-    //   schedule:map{dayOfWeek:string, time:string}, tuitionRate:number >=0 <=100M,
-    //   active:bool, branchId?:string
-    // invoices/{id}: studentId:string, studentName:string, classId:string, className:string,
-    //   month:string M/YYYY, monthKey:string YYYY-MM, amount:number >=0,
-    //   discount?:number >=0, paymentMethod?:string, status:paid|pending, paidAt?:string
-    // attendance_sheets/{classId_date}: classId:string, date:string YYYY-MM-DD,
-    //   monthKey:string YYYY-MM, records:list<=50[{studentId,studentName,status,note<=500}],
-    //   updatedAt?:string, updatedBy?:string
+    // organizations/{orgId}: name, active, setupCompleted, plan, ownerUid?,
+    //   logoUrl?, bannerUrl?, address?, phone?
+    // users/{uid}: email, displayName, role(superadmin|owner|admin|teacher|student),
+    //   orgId? (superadmin không có), phoneNumber?, createdAt?
+    // students/classes/invoices/attendance_sheets: như cũ + orgId (bất biến)
     // ===============================================================
 
     // ===============================================================
@@ -34,16 +23,43 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function getRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    function myDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isAdmin() {
-      return isAuthenticated() && getRole() == 'admin';
+    function userRole() {
+      return myDoc().role;
+    }
+
+    function userOrg() {
+      return myDoc().orgId;
+    }
+
+    function isSuperadmin() {
+      return isAuthenticated() && userRole() == 'superadmin';
+    }
+
+    function isOrgManager() {
+      return isAuthenticated() && (userRole() == 'owner' || userRole() == 'admin');
     }
 
     function isTeacher() {
-      return isAuthenticated() && getRole() == 'teacher';
+      return isAuthenticated() && userRole() == 'teacher';
+    }
+
+    // Doc thuộc org của người login.
+    function sameOrg() {
+      return isAuthenticated() && resource.data.orgId == userOrg();
+    }
+
+    function createInOwnOrg() {
+      return isAuthenticated()
+        && request.resource.data.orgId == userOrg()
+        && request.resource.data.orgId is string;
+    }
+
+    function orgUnchanged() {
+      return request.resource.data.orgId == resource.data.orgId;
     }
 
     function isValidEmail(email) {
@@ -60,14 +76,24 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['email', 'displayName', 'role', 'phoneNumber', 'createdAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['email', 'displayName', 'role', 'orgId', 'phoneNumber', 'createdAt', 'serverCreatedAt'])
         && data.email is string && isValidEmail(data.email)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.role in ['admin', 'teacher', 'student'];
+        && data.role in ['superadmin', 'owner', 'admin', 'teacher', 'student'];
+    }
+
+    function isValidOrg(data) {
+      return hasOnlyAllowedFields(['name', 'active', 'setupCompleted', 'plan', 'ownerUid', 'logoUrl', 'bannerUrl', 'address', 'phone', 'createdAt', 'serverCreatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.active is bool
+        && data.setupCompleted is bool
+        && (!('logoUrl' in data) || data.logoUrl == '' || isValidUrl(data.logoUrl))
+        && (!('bannerUrl' in data) || data.bannerUrl == '' || isValidUrl(data.bannerUrl));
     }
 
     function isValidStudent(data) {
-      return hasOnlyAllowedFields(['name', 'parentName', 'phoneNumber', 'email', 'guitarLevel', 'joinDate', 'birthDate', 'address', 'note', 'avatarUrl', 'createdAt', 'updatedAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['orgId', 'name', 'parentName', 'phoneNumber', 'email', 'guitarLevel', 'joinDate', 'birthDate', 'address', 'note', 'avatarUrl', 'createdAt', 'updatedAt', 'serverCreatedAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
         && data.phoneNumber is string && data.phoneNumber.size() >= 9 && data.phoneNumber.size() <= 15
@@ -80,7 +106,8 @@ service cloud.firestore {
     }
 
     function isValidClass(data) {
-      return hasOnlyAllowedFields(['name', 'teacherId', 'teacherName', 'studentIds', 'maxStudents', 'schedule', 'tuitionRate', 'active', 'branchId', 'createdAt', 'updatedAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['orgId', 'name', 'teacherId', 'teacherName', 'studentIds', 'maxStudents', 'schedule', 'tuitionRate', 'active', 'branchId', 'createdAt', 'updatedAt', 'serverCreatedAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 100
         && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100
@@ -92,7 +119,8 @@ service cloud.firestore {
     }
 
     function isValidInvoice(data) {
-      return hasOnlyAllowedFields(['studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['orgId', 'studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 100
         && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 100
         && data.month is string && data.month.size() >= 6 && data.month.size() <= 8
@@ -102,66 +130,80 @@ service cloud.firestore {
     }
 
     function isValidSheet(data) {
-      return hasOnlyAllowedFields(['classId', 'date', 'monthKey', 'records', 'updatedAt', 'updatedBy', 'serverUpdatedAt'])
+      return hasOnlyAllowedFields(['orgId', 'classId', 'date', 'monthKey', 'records', 'updatedAt', 'updatedBy', 'serverUpdatedAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 100
         && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.monthKey is string && data.monthKey.matches('^\\d{4}-\\d{2}$')
         && data.records is list && data.records.size() <= 50;
     }
 
-    // users: tự đọc doc mình, admin full. Chống tự gán admin (RBAC).
+    // organizations: superadmin full; chủ/admin đọc org mình; chủ sửa branding
+    // (không được đổi active/plan/ownerUid).
+    match /organizations/{orgId} {
+      allow get: if isSuperadmin() || (isAuthenticated() && userOrg() == orgId);
+      allow list: if isSuperadmin();
+      allow create: if isSuperadmin() && isValidOrg(request.resource.data);
+      allow update: if isSuperadmin() && isValidOrg(request.resource.data)
+        || (isAuthenticated() && (userRole() == 'owner' || userRole() == 'admin')
+          && userOrg() == orgId && isValidOrg(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'logoUrl', 'bannerUrl', 'address', 'phone', 'setupCompleted']));
+      allow delete: if isSuperadmin();
+    }
+
+    // users: tự đọc doc mình, superadmin full, chủ/admin đọc thành viên org mình.
+    // Không tự gán/đổi role và orgId.
     match /users/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
-      // User mới tự tạo doc mình với role student; admin tạo bất kỳ role.
+      allow get: if isOwner(uid) || isSuperadmin()
+        || (isOrgManager() && get(/databases/$(database)/documents/users/$(uid)).data.orgId == userOrg());
+      allow list: if isSuperadmin();
       allow create: if isAuthenticated() && isValidUser(request.resource.data)
-        && ((isOwner(uid) && request.resource.data.role == 'student') || isAdmin());
-      // Tự sửa profile nhưng không được đổi role; admin đổi được role.
+        && ((isOwner(uid) && request.resource.data.role == 'student') || isSuperadmin());
       allow update: if isAuthenticated() && isValidUser(request.resource.data)
-        && ((isOwner(uid) && request.resource.data.role == resource.data.role) || isAdmin());
-      allow delete: if isAdmin();
+        && ((isOwner(uid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.orgId == resource.data.orgId) || isSuperadmin());
+      allow delete: if isSuperadmin();
     }
 
-    // students: admin full; teacher chỉ đọc (chấm danh sách lớp mình ở client).
-    // student không list (portal F2 sẽ mở read chính mình qua link uid-studentId).
+    // students: đọc cùng org (admin/owner/teacher); ghi = chủ/admin cùng org.
     match /students/{id} {
-      allow get, list: if isAdmin() || isTeacher();
-      allow create: if isAdmin() && isValidStudent(request.resource.data);
-      allow update: if isAdmin() && isValidStudent(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isAdmin();
+      allow get, list: if isSuperadmin() || (isAuthenticated() && (isOrgManager() || isTeacher()) && sameOrg());
+      allow create: if (isSuperadmin() || (isOrgManager() && createInOwnOrg())) && isValidStudent(request.resource.data);
+      allow update: if (isSuperadmin() || (isOrgManager() && sameOrg())) && isValidStudent(request.resource.data)
+        && orgUnchanged() && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // classes: ai login cũng đọc (xem lịch); chỉ admin ghi.
+    // classes: đọc cùng org khi đã login; ghi = chủ/admin cùng org.
     match /classes/{id} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAdmin() && isValidClass(request.resource.data);
-      allow update: if isAdmin() && isValidClass(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isAdmin();
+      allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
+      allow create: if (isSuperadmin() || (isOrgManager() && createInOwnOrg())) && isValidClass(request.resource.data);
+      allow update: if (isSuperadmin() || (isOrgManager() && sameOrg())) && isValidClass(request.resource.data)
+        && orgUnchanged() && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // invoices: admin full; teacher đọc; student đọc (billing page lọc nợ của mình ở client).
-    // Prototype: chưa link uid<->studentId nên student read mở rộng; F2 portal sẽ siết
-    // thành where(studentOwnerUid == request.auth.uid). Ghi chỉ admin.
+    // invoices: đọc cùng org khi đã login (siết uid↔student ở F2); ghi = chủ/admin cùng org.
     match /invoices/{id} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAdmin() && isValidInvoice(request.resource.data);
-      allow update: if isAdmin() && isValidInvoice(request.resource.data);
-      allow delete: if isAdmin();
+      allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
+      allow create: if (isSuperadmin() || (isOrgManager() && createInOwnOrg())) && isValidInvoice(request.resource.data);
+      allow update: if (isSuperadmin() || (isOrgManager() && sameOrg())) && isValidInvoice(request.resource.data)
+        && orgUnchanged();
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // attendance_sheets: admin full; teacher tạo/sửa (lớp mình dạy enforce ở client +
-    // Function kiểm tra teacherId trong classes — Rules không join nên không check ở đây);
-    // student chỉ đọc. Chưa login deny hết.
+    // attendance_sheets: đọc cùng org; chủ/admin/teacher ghi trong org mình.
     match /attendance_sheets/{sheetId} {
-      allow get, list: if isAuthenticated();
-      allow create: if (isAdmin() || isTeacher()) && isValidSheet(request.resource.data);
-      allow update: if (isAdmin() || isTeacher()) && isValidSheet(request.resource.data);
-      allow delete: if isAdmin();
+      allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
+      allow create: if (isSuperadmin() || ((isOrgManager() || isTeacher()) && createInOwnOrg())) && isValidSheet(request.resource.data);
+      allow update: if (isSuperadmin() || ((isOrgManager() || isTeacher()) && sameOrg())) && isValidSheet(request.resource.data)
+        && orgUnchanged();
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // Mặc định deny (không có match nào khác được phép).
+    // Mặc định deny.
     match /{document=**} {
       allow read, write: if false;
     }
