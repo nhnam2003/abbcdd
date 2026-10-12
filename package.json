@@ -14,7 +14,8 @@
     "backfill:org": "node scripts/backfill-org.mjs",
     "verify:org": "node scripts/verify-org-isolation.mjs",
     "reset:all": "node scripts/reset-all.mjs",
-    "reset:demo": "node scripts/reset-demo.mjs"
+    "reset:demo": "node scripts/reset-demo.mjs",
+    "smoke:portal": "node scripts/smoke-portal.mjs"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.3",

@@ -2,18 +2,19 @@
 // Auth thật do Firebase Auth quản; role đọc từ users/{uid}. Policy role +
 // map lỗi sang tiếng Việt nằm ở đây để presentation dùng chung.
 
-export type UserRole = "superadmin" | "owner" | "admin" | "teacher" | "student";
+export type UserRole = "superadmin" | "owner" | "admin" | "teacher" | "student" | "parent";
 export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
   role: UserRole;
   orgId?: string;
+  linkedStudentIds?: string[];
   phoneNumber?: string;
   createdAt?: string;
 }
 
-const ROLE_RANK: Record<UserRole, number> = { student: 1, teacher: 2, admin: 3, owner: 3, superadmin: 4 };
+const ROLE_RANK: Record<UserRole, number> = { student: 1, parent: 1, teacher: 2, admin: 3, owner: 3, superadmin: 4 };
 
 export function hasRole(user: UserProfile | null, allowed: UserRole[]): boolean {
   if (!user) return false;
@@ -60,7 +61,7 @@ export interface OrgProfile {
 }
 
 export function normalizeRole(v: unknown): UserRole {
-  return v === "superadmin" || v === "owner" || v === "admin" || v === "teacher" || v === "student"
+  return v === "superadmin" || v === "owner" || v === "admin" || v === "teacher" || v === "student" || v === "parent"
     ? v
     : "student";
 }

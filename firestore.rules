@@ -76,10 +76,10 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['email', 'displayName', 'role', 'orgId', 'phoneNumber', 'createdAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['email', 'displayName', 'role', 'orgId', 'linkedStudentIds', 'phoneNumber', 'createdAt', 'serverCreatedAt'])
         && data.email is string && isValidEmail(data.email)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.role in ['superadmin', 'owner', 'admin', 'teacher', 'student'];
+        && data.role in ['superadmin', 'owner', 'admin', 'teacher', 'student', 'parent'];
     }
 
     function isValidOrg(data) {
@@ -163,7 +163,8 @@ service cloud.firestore {
       allow update: if isAuthenticated() && isValidUser(request.resource.data)
         && ((isOwner(uid)
           && request.resource.data.role == resource.data.role
-          && request.resource.data.orgId == resource.data.orgId) || isSuperadmin());
+          && request.resource.data.orgId == resource.data.orgId
+          && (!('linkedStudentIds' in resource.data) || request.resource.data.linkedStudentIds == resource.data.linkedStudentIds)) || isSuperadmin());
       allow delete: if isSuperadmin();
     }
 
@@ -232,6 +233,34 @@ service cloud.firestore {
       allow get, list: if isSuperadmin() || (isOrgManager() && sameOrg());
       allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
       allow update, delete: if false;
+    }
+
+    // leave_requests (F2-01): PH tạo/duyệt qua portal API (server lọc theo con);
+    // đọc trực tiếp: chủ/admin/GV trong org; PH chỉ get đúng đơn của con mình.
+    match /leave_requests/{id} {
+      allow get: if isSuperadmin()
+        || (isOrgManager() && sameOrg())
+        || (isTeacher() && sameOrg())
+        || (isAuthenticated() && userRole() == 'parent'
+          && resource.data.studentId in myDoc().get('linkedStudentIds', []));
+      allow list: if isSuperadmin() || (isOrgManager() && sameOrg()) || (isTeacher() && sameOrg());
+      allow create: if isAuthenticated() && userRole() == 'parent'
+        && request.resource.data.studentId in myDoc().get('linkedStudentIds', [])
+        && request.resource.data.orgId == userOrg()
+        && request.resource.data.status == 'pending';
+      allow update: if isSuperadmin()
+        || (isOrgManager() && sameOrg() && orgUnchanged())
+        || (isTeacher() && sameOrg() && orgUnchanged()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
+    }
+
+    // materials (F2-01): thành viên org đọc; chủ/admin đăng.
+    match /materials/{id} {
+      allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
+      allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
+      allow update: if isSuperadmin() || (isOrgManager() && sameOrg() && orgUnchanged());
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
     match /enrollments/{id} {

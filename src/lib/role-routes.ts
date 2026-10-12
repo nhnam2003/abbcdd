@@ -8,7 +8,9 @@ export type AllowedRoles = UserRole[] | undefined;
 
 const ALL_DASHBOARD: UserRole[] = ["owner", "admin", "teacher", "student"];
 
-export function rolesForPath(path: string): AllowedRoles {
+export function rolesForPath(path: string, role?: UserRole): AllowedRoles {
+  // Parent dùng portal riêng, chặn toàn bộ dashboard.
+  if (role === "parent") return [];
   if (path.startsWith("/dashboard/classes")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/students")) return ["owner", "admin"];
   if (path.startsWith("/dashboard/teachers")) return ["owner", "admin"];

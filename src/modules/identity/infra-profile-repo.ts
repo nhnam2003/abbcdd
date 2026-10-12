@@ -22,6 +22,7 @@ export class FirestoreUserProfileRepository implements IUserProfileRepository {
         displayName: (data.displayName as string) ?? fbUser.displayName,
         role: normalizeRole(data.role),
         orgId: data.orgId as string | undefined,
+        linkedStudentIds: data.linkedStudentIds as string[] | undefined,
         phoneNumber: data.phoneNumber as string | undefined,
         createdAt: data.createdAt as string | undefined,
       };

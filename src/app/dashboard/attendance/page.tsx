@@ -65,6 +65,7 @@ export default function AttendancePage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [deletingSheet, setDeletingSheet] = useState<AttendanceSheet | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingLeaves, setPendingLeaves] = useState<{ id: string; studentName?: string; studentId: string; dateFrom: string; dateTo: string; reason?: string }[]>([]);
 
   useEffect(() => {
     async function loadInitialData() {
@@ -182,6 +183,31 @@ export default function AttendancePage() {
     }));
   })();
 
+  useEffect(() => {
+    if (tab !== "history") return;
+    (async () => {
+      try {
+        const { apiFetch } = await import("@/lib/api-client");
+        const data = (await apiFetch("/api/portal/leaves")) as { leaves: { id: string; studentName?: string; studentId: string; dateFrom: string; dateTo: string; reason?: string }[] };
+        setPendingLeaves(data.leaves);
+      } catch {
+        setPendingLeaves([]);
+      }
+    })();
+  }, [tab]);
+
+  const handleLeaveDecision = async (id: string, status: "approved" | "rejected") => {
+    try {
+      const { apiFetch } = await import("@/lib/api-client");
+      await apiFetch("/api/portal", {
+        method: "PATCH",
+        body: JSON.stringify({ id, status }),
+      });
+      setPendingLeaves((prev) => prev.filter((l) => l.id !== id));
+    } catch (err) {
+      console.error(err);
+    }
+  };
   const confirmDeleteSheet = async () => {
     if (!deletingSheet) return;
     setDeleting(true);
@@ -412,6 +438,31 @@ export default function AttendancePage() {
             <Loading className="h-[20vh]" />
           ) : historySheets.length > 0 ? (
             <>
+              {pendingLeaves.length > 0 && (
+                <div>
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                    Đơn xin nghỉ chờ duyệt ({pendingLeaves.length})
+                  </p>
+                  <div className="mb-4 space-y-2">
+                    {pendingLeaves.map((l) => (
+                      <div key={l.id} className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-amber-950 dark:bg-amber-950/20">
+                        <span>
+                          <span className="font-semibold">{l.studentName || l.studentId}</span>
+                          {" "}{l.dateFrom} → {l.dateTo}{l.reason ? ` · ${l.reason}` : ""}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="emerald" onClick={() => handleLeaveDecision(l.id, "approved")}>
+                            Duyệt
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => handleLeaveDecision(l.id, "rejected")}>
+                            Từ chối
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div>
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                   Các buổi tháng {historyMonth} ({historySheets.length})

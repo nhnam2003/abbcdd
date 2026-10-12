@@ -48,6 +48,10 @@ export default function LoginPage() {
           router.replace("/superadmin");
           return;
         }
+        if (user.role === "parent") {
+          router.replace("/portal");
+          return;
+        }
         if ((user.role === "owner" || user.role === "admin") && user.orgId) {
           try {
             const org = await identityGetOrg(user.orgId);
