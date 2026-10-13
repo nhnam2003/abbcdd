@@ -4,7 +4,6 @@ import { useState } from "react";
 import { X, Trash2 } from "lucide-react";
 import { useCalendar, type DialogState } from "./calendar-context";
 import {
-  DAY_NAMES,
   DEFAULT_DURATION,
   buildTimeRange,
   minutesToTime,
@@ -12,7 +11,7 @@ import {
   timeToMinutes,
 } from "./calendar-types";
 import Input from "@/components/ui/input";
-import Select from "@/components/ui/select";
+import DayPicker from "@/components/ui/day-picker";
 import TimePicker from "@/components/ui/time-picker";
 import Button from "@/components/ui/button";
 
@@ -118,13 +117,7 @@ function DialogContent({ dialog }: { dialog: NonNullable<DialogState> }) {
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select label="Ngày trong tuần" value={dayOfWeek} onChange={(e) => setDayOfWeek(e.target.value)}>
-              {DAY_NAMES.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </Select>
+            <DayPicker label="Ngày trong tuần" value={dayOfWeek} onChange={setDayOfWeek} />
             <Input
               label="Giảng viên"
               type="text"

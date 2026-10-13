@@ -6,6 +6,7 @@ import { StudentService, Student } from "@/services/student.service";
 import { Plus, Edit2, Trash2, Calendar, Clock, DollarSign, User, Users } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
+import DayPicker from "@/components/ui/day-picker";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
 import Modal from "@/components/ui/modal";
@@ -385,15 +386,11 @@ export default function ClassesPage() {
             )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
+              <DayPicker
                 label="Lịch trong tuần"
                 value={formData.dayOfWeek}
-                onChange={(e) => setFormData({ ...formData, dayOfWeek: e.target.value })}
-              >
-                {["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật"].map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </Select>
+                onChange={(v) => setFormData({ ...formData, dayOfWeek: v })}
+              />
               <Input
                 label="Giờ dạy (Ca học)"
                 type="text"
