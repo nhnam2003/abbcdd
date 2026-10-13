@@ -7,7 +7,7 @@ import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
 import { ConflictError } from "@/shared/kernel/result";
-import { validateInvoiceInput, type Invoice, type InvoiceStatus } from "./domain";
+import { validateInvoiceInput, type Invoice, type InvoiceStatus, type ProofStatus } from "./domain";
 
 export interface IInvoiceRepository {
   list(): Promise<Invoice[]>;
@@ -35,6 +35,10 @@ function fromDoc(id: string, data: Record<string, unknown>): Invoice {
     discount: data.discount as number | undefined, paymentMethod: data.paymentMethod as string | undefined,
     status: data.status as InvoiceStatus, paidAt: data.paidAt as string | undefined,
     createdAt: data.createdAt as string | undefined,
+    createdByUid: data.createdByUid as string | undefined,
+    proofUrl: data.proofUrl as string | undefined,
+    proofStatus: data.proofStatus as Invoice["proofStatus"],
+    proofSubmittedAt: data.proofSubmittedAt as string | undefined,
   };
 }
 
@@ -225,4 +229,4 @@ export async function logReceiptPrint(invoiceId: string, byUid: string): Promise
     at: nowISO(),
   });
 }
-export type { Invoice, InvoiceStatus };
+export type { Invoice, InvoiceStatus, ProofStatus };

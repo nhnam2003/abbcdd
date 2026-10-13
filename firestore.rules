@@ -119,14 +119,16 @@ service cloud.firestore {
     }
 
     function isValidInvoice(data) {
-      return hasOnlyAllowedFields(['orgId', 'studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt'])
+      return hasOnlyAllowedFields(['orgId', 'studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt', 'createdByUid', 'proofUrl', 'proofStatus', 'proofSubmittedAt'])
         && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 100
         && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 100
         && data.month is string && data.month.size() >= 6 && data.month.size() <= 8
         && data.monthKey is string && data.monthKey.matches('^\\d{4}-\\d{2}$')
         && data.amount is number && data.amount >= 0 && data.amount <= 100000000
-        && data.status in ['paid', 'pending'];
+        && data.status in ['paid', 'pending']
+        && (!('proofUrl' in data) || data.proofUrl == '' || isValidUrl(data.proofUrl))
+        && (!('proofStatus' in data) || data.proofStatus in ['none', 'submitted', 'approved', 'rejected']);
     }
 
     function isValidSheet(data) {
@@ -162,6 +164,14 @@ service cloud.firestore {
         && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
         && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && (!('reason' in data) || !(data.reason is string) || data.reason.size() <= 500);
+    }
+
+    function isTeacherPaymentReview() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'paidAt', 'paymentMethod', 'proofStatus'])
+        && request.resource.data.status in ['paid', 'pending']
+        && (!('proofStatus' in request.resource.data) || request.resource.data.proofStatus in ['submitted', 'approved', 'rejected'])
+        && (!('proofUrl' in request.resource.data) || request.resource.data.proofUrl == resource.data.get('proofUrl', ''));
     }
 
     // organizations: superadmin full; chủ/admin đọc org mình; chủ sửa branding
@@ -220,12 +230,19 @@ service cloud.firestore {
       allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
-    // invoices: đọc cùng org khi đã login (siết uid↔student ở F2); ghi = chủ/admin cùng org.
+    // invoices: đọc cùng org khi đã login; tạo = chủ/admin + GV (GV chỉ tạo bill
+    // lớp mình dạy — check client/API, rules giữ cùng org); PH nộp biên lai qua API
+    // server. GV duyệt trực tiếp các field thanh toán trong org mình.
     match /invoices/{id} {
       allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
-      allow create: if (isSuperadmin() || (isOrgManager() && createInOwnOrg())) && isValidInvoice(request.resource.data);
-      allow update: if (isSuperadmin() || (isOrgManager() && sameOrg())) && isValidInvoice(request.resource.data)
-        && orgUnchanged();
+      allow create: if (isSuperadmin() && isValidInvoice(request.resource.data))
+        || (isOrgManager() && createInOwnOrg() && isValidInvoice(request.resource.data))
+        || (isTeacher() && createInOwnOrg() && isValidInvoice(request.resource.data)
+          && request.resource.data.status == 'pending'
+          && (!('proofStatus' in request.resource.data) || request.resource.data.proofStatus == 'none'));
+      allow update: if (isSuperadmin() && isValidInvoice(request.resource.data))
+        || (isOrgManager() && sameOrg() && isValidInvoice(request.resource.data) && orgUnchanged())
+        || (isTeacher() && sameOrg() && orgUnchanged() && isTeacherPaymentReview());
       allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 

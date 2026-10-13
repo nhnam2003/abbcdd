@@ -1,5 +1,5 @@
 // FACADE — billing delegate sang modules/billing/container.
-export type { Invoice, InvoiceStatus } from "@/modules/billing/container";
+export type { Invoice, InvoiceStatus, ProofStatus } from "@/modules/billing/container";
 import { getInvoiceRepo, createMonthlyInvoices as batch } from "@/modules/billing/container";
 import { validateInvoiceInput } from "@/modules/billing/domain";
 import { toUserMessage } from "@/shared/kernel/result";
