@@ -5,7 +5,7 @@ Ghi chú trong ngoặc = việc còn lại. Chi tiết mở file phase tương �
 Quy tắc tick: tick cả dòng này + header `Status` trong task. Không tick nếu còn việc code.
 Quy ước P = sửa/ổn định (làm trước), F = tính năng mới (làm sau). Thứ tự: P0 → P1 → P2 → P3 → M0 → F1 → F2 → F3 → F4.
 
-Tiến độ code: **33 xong · 2 dở · 13 chưa** (test tay Console không tính vào tick).
+Tiến độ code: **34 xong · 1 dở · 13 chưa** (test tay Console không tính vào tick).
 
 ## Block A — Sửa + lên backend (làm trước)
 
@@ -39,7 +39,7 @@ Tiến độ code: **33 xong · 2 dở · 13 chưa** (test tay Console không t�
 - [x] P3-03 Collections + schema + migrate — [task](phases/P3.md#p3-03) (đếm 7/5/12/4 ok; còn reload máy khác)
 - [x] P3-04 Security Rules theo role — [task](phases/P3.md#p3-04) (đã deploy; còn test emulator)
 - [x] P3-05 Cache offline + sync đa tab — [task](phases/P3.md#p3-05) (còn test tắt mạng + 2 tab)
-- [~] P3-06 Storage avatar/logo — [task](phases/P3.md#p3-06) (xong infra; kẹt: Console chưa Get Started + thiếu UI form)
+- [x] P3-06 Storage ảnh Supabase — [task](phases/P3.md#p3-06) (code xong 13/10: upload avatar/logo/banner + form preview + build/test xanh; còn chạy SQL bucket + test tay)
 - [~] P3-07 Function invoice tháng + backup — [task](phases/P3.md#p3-07) (xong code; kẹt: cần Blaze + deploy riêng)
 
 ## Block B — Tính năng mới (chỉ làm khi Block A xong)
