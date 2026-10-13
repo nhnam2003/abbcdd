@@ -2,6 +2,7 @@
 
 import { useAuth } from "@/context/auth-context";
 import ThemeToggle from "@/components/theme-toggle";
+import NotificationBell from "@/components/reminders/notification-bell";
 import { LogOut, Sparkles } from "lucide-react";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +11,8 @@ export default function Navbar() {
   const pathname = usePathname();
 
   const getPageTitle = (path: string) => {
+    if (path.startsWith("/dashboard/notifications")) return "Thông báo";
+    if (path.startsWith("/dashboard/notices")) return "Báo nghỉ & học bù";
     if (path.startsWith("/dashboard/schedule")) return "Lịch học Guitar";
     if (path.startsWith("/dashboard/classes")) return "Quản lý Lớp học";
     if (path.startsWith("/dashboard/students")) return "Danh sách Học viên";
@@ -48,6 +51,7 @@ export default function Navbar() {
               </p>
             </div>
             <ThemeToggle />
+            <NotificationBell listHref="/dashboard/notifications" />
             <button
             onClick={logout}
             title="Đăng xuất"

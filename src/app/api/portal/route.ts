@@ -29,11 +29,12 @@ export async function GET(req: NextRequest) {
   if ("error" in ctx) return ctx.error;
   const { db, orgId, studentIds } = ctx;
 
-  const [studentSnaps, invoiceSnap, materialSnap, leaveSnap] = await Promise.all([
+  const [studentSnaps, invoiceSnap, materialSnap, leaveSnap, noticeSnap] = await Promise.all([
     Promise.all(studentIds.map((id) => db.collection("students").doc(id).get())),
     db.collection("invoices").where("orgId", "==", orgId).get(),
     db.collection("materials").where("orgId", "==", orgId).get(),
     db.collection("leave_requests").where("orgId", "==", orgId).get(),
+    db.collection("class_notices").where("orgId", "==", orgId).get(),
   ]);
 
   const students = studentSnaps.filter((s) => s.exists).map((s) => ({ id: s.id, ...s.data() }));
@@ -60,10 +61,14 @@ export async function GET(req: NextRequest) {
   const leaves = leaveSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }) as { id: string; studentId: string })
     .filter((v) => studentSet.has(v.studentId));
+  // Báo nghỉ của GV ở các lớp con đang theo (F2-03) — PH thấy ngay không chờ sweep.
+  const notices = noticeSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as { id: string; classId: string })
+    .filter((v) => classIds.has(v.classId));
   const orgSnap = await db.collection("organizations").doc(orgId).get();
   const org = orgSnap.exists ? { id: orgSnap.id, ...orgSnap.data() } : null;
 
-  return NextResponse.json({ org, students, classes: myClasses, invoices, sheets, materials, leaves });
+  return NextResponse.json({ org, students, classes: myClasses, invoices, sheets, materials, leaves, notices });
 }
 
 export async function POST(req: NextRequest) {

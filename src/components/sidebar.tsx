@@ -17,6 +17,8 @@ import {
   Wallet,
   Settings,
   BarChart3,
+  Bell,
+  Megaphone,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -98,6 +100,18 @@ const menuItems = [
     path: "/dashboard/members",
     icon: User,
     roles: ["owner", "admin"],
+  },
+  {
+    name: "Thông báo",
+    path: "/dashboard/notifications",
+    icon: Bell,
+    roles: ["owner", "admin", "teacher", "student"],
+  },
+  {
+    name: "Báo nghỉ",
+    path: "/dashboard/notices",
+    icon: Megaphone,
+    roles: ["owner", "admin", "teacher"],
   },
 ];
 

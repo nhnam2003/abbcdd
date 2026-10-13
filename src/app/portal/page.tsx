@@ -12,7 +12,16 @@ import Loading from "@/components/ui/loading";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import NotificationBell from "@/components/reminders/notification-bell";
+import { getNotificationRepo } from "@/modules/notifications/container";
 import { apiFetch } from "@/lib/api-client";
+
+interface PortalNotice {
+  id: string; classId: string; className: string; date: string; makeupDate?: string | null; reason: string; byName: string;
+}
+interface PortalNotification {
+  id: string; type: string; title: string; body: string; read: boolean; createdAt: string;
+}
 
 interface PortalData {
   org: { name: string; logoUrl?: string } | null;
@@ -22,6 +31,7 @@ interface PortalData {
   sheets: { id: string; classId: string; date: string; records: { studentId: string; studentName: string; status: string; note: string }[] }[];
   materials: { id: string; title: string; url: string }[];
   leaves: { id: string; studentId: string; dateFrom: string; dateTo: string; reason: string; status: string }[];
+  notices: PortalNotice[];
 }
 
 // Portal phụ huynh/HV (F2-01): lịch, điểm danh + nhận xét, nợ phí, xin nghỉ, tài liệu.
@@ -33,6 +43,7 @@ export default function PortalPage() {
   const [loadingData, setLoadingData] = useState(true);
   const [childId, setChildId] = useState("");
   const [leaveForm, setLeaveForm] = useState({ dateFrom: "", dateTo: "", reason: "" });
+  const [myNotifs, setMyNotifs] = useState<PortalNotification[]>([]);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -45,6 +56,10 @@ export default function PortalPage() {
         const d = (await apiFetch("/api/portal/summary")) as PortalData;
         setData(d);
         if (d.students.length > 0) setChildId(d.students[0].id);
+        try {
+          const mine = await getNotificationRepo().listByUid(user.uid);
+          setMyNotifs(mine.slice(0, 10));
+        } catch {}
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Không tải được dữ liệu.");
       } finally {
@@ -99,7 +114,10 @@ export default function PortalPage() {
           <h1 className="text-xl font-bold">{data?.org?.name ?? "Cổng phụ huynh"}</h1>
           <p className="text-xs text-neutral-500">Xin chào, {user.displayName || user.email}</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => logout()}>Đăng xuất</Button>
+        <div className="flex items-center gap-2">
+          <NotificationBell listHref="/portal#thong-bao" />
+          <Button variant="ghost" size="sm" onClick={() => logout()}>Đăng xuất</Button>
+        </div>
       </div>
 
       {loadingData ? (
@@ -126,6 +144,27 @@ export default function PortalPage() {
               <p className="mt-2 text-lg font-bold">{childInvoices.length}</p>
             </Card>
           </div>
+
+          <Card className="p-5" >
+            <p id="thong-bao" className="mb-3 scroll-mt-4 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Thông báo</p>
+            <div className="space-y-2 text-xs">
+              {(data.notices ?? []).map((n) => (
+                <div key={n.id} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900 dark:bg-amber-950/30">
+                  <p className="font-semibold">Báo nghỉ: {n.className} · {n.date}{n.makeupDate ? ` · bù ${n.makeupDate}` : ""}</p>
+                  <p className="text-neutral-500">{n.reason ? `${n.reason} · ` : ""}bởi {n.byName}</p>
+                </div>
+              ))}
+              {myNotifs.filter((n) => !n.read).slice(0, 5).map((n) => (
+                <div key={n.id} className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-950">
+                  <p className="font-semibold">{n.title}</p>
+                  <p className="text-neutral-500">{n.body}</p>
+                </div>
+              ))}
+              {(data.notices ?? []).length === 0 && myNotifs.filter((n) => !n.read).length === 0 && (
+                <p className="text-neutral-400">Không có thông báo mới.</p>
+              )}
+            </div>
+          </Card>
 
           <Card className="p-5">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Lịch học</p>

@@ -7,10 +7,41 @@ import ProtectedRoute from "@/components/protected-route";
 import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Button from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { useEffect } from "react";
+import { DEFAULT_PREFS } from "@/modules/notifications/domain";
+import { getPrefsRepo } from "@/modules/notifications/container";
 
 function ProfileInner() {
   const { user } = useAuth();
+  const toast = useToast();
+  const [prefs, setPrefs] = useState({ ...DEFAULT_PREFS });
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      try {
+        const p = await getPrefsRepo().get(user.uid);
+        if (p) setPrefs({ overdueFee: p.overdueFee, classTomorrow: p.classTomorrow, teacherLeave: p.teacherLeave });
+      } catch {}
+      setPrefsLoaded(true);
+    })();
+  }, [user]);
+
+  const togglePref = async (key: keyof typeof prefs) => {
+    if (!user?.orgId || !prefsLoaded) return;
+    const next = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    try {
+      await getPrefsRepo().save({ uid: user.uid, orgId: user.orgId, ...next });
+      toast.success("Đã lưu tùy chọn nhắc.");
+    } catch {
+      setPrefs(prefs);
+      toast.error("Không lưu được tùy chọn.");
+    }
+  };
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +97,37 @@ function ProfileInner() {
             <span className="text-neutral-500">UID: </span>
             <span className="font-mono text-xs">{user?.uid}</span>
           </p>
+        </div>
+      </Card>
+      <Card className="p-6">
+        <h2 className="text-base font-semibold">Nhắc tự động</h2>
+        <p className="mt-1 text-xs text-neutral-500">Bật/tắt từng loại nhắc dành cho bạn.</p>
+        <div className="mt-4 space-y-3">
+          {(
+            [
+              ["overdueFee", "Nhắc phí quá hạn", "Hóa đơn quá hạn 7 ngày"],
+              ["classTomorrow", "Nhắc lịch ngày mai", "Tối hôm trước có lớp"],
+              ["teacherLeave", "Báo nghỉ + lịch bù", "GV báo nghỉ lớp của con"],
+            ] as const
+          ).map(([key, label, desc]) => (
+            <label key={key} className="flex items-center justify-between gap-3 text-sm">
+              <span>
+                <span className="font-medium">{label}</span>
+                <span className="block text-xs text-neutral-400">{desc}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={prefs[key]}
+                onClick={() => togglePref(key)}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${prefs[key] ? "bg-emerald-500" : "bg-neutral-300 dark:bg-neutral-700"}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${prefs[key] ? "left-[22px]" : "left-0.5"}`}
+                />
+              </button>
+            </label>
+          ))}
         </div>
       </Card>
       <Card className="p-6">
