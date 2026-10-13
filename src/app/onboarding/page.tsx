@@ -8,7 +8,7 @@ import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Loading from "@/components/ui/loading";
 import { identityGetOrg, identityUpdateOrg } from "@/modules/identity/container";
-import { uploadOrgAsset } from "@/shared/infra/storage/storage-upload";
+import { uploadOrgAsset } from "@/shared/infra/storage/supabase-upload";
 import { ClassService } from "@/services/class.service";
 import { Loader2 } from "lucide-react";
 

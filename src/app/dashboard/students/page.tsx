@@ -13,6 +13,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
+import { uploadStudentAvatar } from "@/shared/infra/storage/supabase-upload";
 
 const initialFormData = {
   name: "",
@@ -53,6 +54,9 @@ export default function StudentsPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [formData, setFormData] = useState(initialFormData);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     async function loadStudents() {
@@ -76,11 +80,15 @@ export default function StudentsPage() {
   const handleOpenCreate = () => {
     setEditingStudent(null);
     setFormData(initialFormData);
+    setAvatarFile(null);
+    setAvatarPreview(null);
     setShowModal(true);
   };
 
   const handleOpenEdit = (student: Student) => {
     setEditingStudent(student);
+    setAvatarFile(null);
+    setAvatarPreview(student.avatarUrl ?? null);
     setFormData({
       name: student.name,
       parentName: student.parentName,
@@ -342,22 +350,45 @@ export default function StudentsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setSaving(true);
     try {
       if (editingStudent) {
-        await StudentService.updateStudent(editingStudent.id, formData);
+        let avatarUrl = editingStudent.avatarUrl;
+        if (avatarFile) {
+          avatarUrl = await uploadStudentAvatar(editingStudent.id, avatarFile);
+        }
+        await StudentService.updateStudent(editingStudent.id, { ...formData, avatarUrl });
         setStudents(
           students.map((s) =>
-            s.id === editingStudent.id ? { ...s, ...formData } : s
+            s.id === editingStudent.id ? { ...s, ...formData, avatarUrl } : s
           )
         );
       } else {
         const created = await StudentService.createStudent(formData);
-        setStudents([...students, created]);
+        try {
+          if (avatarFile) {
+            const avatarUrl = await uploadStudentAvatar(created.id, avatarFile);
+            await StudentService.updateStudent(created.id, { avatarUrl });
+            setStudents([...students, { ...created, avatarUrl }]);
+          } else {
+            setStudents([...students, created]);
+          }
+        } catch (uploadErr) {
+          // HV đã tạo, chỉ rớt ảnh → giữ HV + báo rõ để user thử lại ở nút sửa.
+          setStudents([...students, created]);
+          throw new Error(
+            uploadErr instanceof Error
+              ? `Đã thêm HV nhưng upload ảnh lỗi: ${uploadErr.message}`
+              : "Đã thêm HV nhưng upload ảnh lỗi."
+          );
+        }
       }
       setShowModal(false);
       toast.success(editingStudent ? "Đã lưu thay đổi." : "Đã thêm học viên.");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Không lưu được. Kiểm tra SĐT/email/học phí.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -415,8 +446,13 @@ export default function StudentsPage() {
             <Card key={student.id} className="p-6 transition-all hover:scale-[1.01]">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                    <GraduationCap className="h-5 w-5" />
+                  <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                    {student.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={student.avatarUrl} alt={student.name} className="h-10 w-10 object-cover" />
+                    ) : (
+                      <GraduationCap className="h-5 w-5" />
+                    )}
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{student.name}</h3>
@@ -554,11 +590,38 @@ export default function StudentsPage() {
               onChange={(e) => setFormData({ ...formData, joinDate: e.target.value })}
             />
 
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                Ảnh đại diện (Supabase Storage, JPG/PNG/WebP ≤ 5MB)
+              </label>
+              <div className="mt-1 flex items-center gap-3">
+                {(avatarPreview || (avatarFile && URL.createObjectURL(avatarFile))) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarFile ? URL.createObjectURL(avatarFile) : (avatarPreview ?? "")}
+                    alt="Preview avatar"
+                    className="h-12 w-12 rounded-full object-cover"
+                  />
+                )}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setAvatarFile(f);
+                    if (f) setAvatarPreview(URL.createObjectURL(f));
+                  }}
+                  className="block w-full text-xs"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-neutral-400">Tự nén còn ~512px &lt; 500KB trước khi upload.</p>
+            </div>
+
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="outline" onClick={() => setShowModal(false)}>
                 Hủy bỏ
               </Button>
-              <Button type="submit">Xác nhận lưu</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Đang lưu..." : "Xác nhận lưu"}</Button>
             </div>
           </form>
         </Modal>

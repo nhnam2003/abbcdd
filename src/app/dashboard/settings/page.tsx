@@ -9,7 +9,7 @@ import Input from "@/components/ui/input";
 import Loading from "@/components/ui/loading";
 import { useToast } from "@/components/ui/toast";
 import { identityUpdateOrg } from "@/modules/identity/container";
-import { uploadOrgAsset } from "@/shared/infra/storage/storage-upload";
+import { uploadOrgAsset } from "@/shared/infra/storage/supabase-upload";
 
 function SettingsInner() {
   const toast = useToast();
@@ -77,11 +77,19 @@ function SettingsInner() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Đổi logo</label>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Đổi logo (Supabase)</label>
+              {org?.logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={org.logoUrl} alt="Logo hiện tại" className="mt-2 h-12 w-12 rounded-lg object-contain" />
+              )}
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs" />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Đổi banner</label>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Đổi banner (Supabase)</label>
+              {org?.bannerUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={org.bannerUrl} alt="Banner hiện tại" className="mt-2 h-12 w-full rounded-lg object-cover" />
+              )}
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setBannerFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs" />
             </div>
           </div>

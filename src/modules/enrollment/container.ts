@@ -105,7 +105,7 @@ class CachedStudentRepo implements IStudentRepository {
       );
     } catch {}
     try {
-      const { deleteStudentAvatar } = await import("@/shared/infra/storage/storage-upload");
+      const { deleteStudentAvatar } = await import("@/shared/infra/storage/supabase-upload");
       await deleteStudentAvatar(id);
     } catch {}
     return this.cloud.delete(id);
