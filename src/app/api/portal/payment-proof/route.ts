@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
     );
     for (const uid of uids) {
       if (off.has(uid)) continue;
-      const key = dedupKey("payment_proof", `${snap.id}|new`, uid);
+      const key = dedupKey("payment_proof", `${snap.id}|${now}`, uid);
       const dup = await db.collection("notifications").where("dedupKey", "==", key).limit(1).get();
       if (!dup.empty) continue;
       await db.collection("notifications").add({
