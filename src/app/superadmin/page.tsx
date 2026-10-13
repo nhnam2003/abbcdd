@@ -39,7 +39,7 @@ const roleLabels: Record<string, string> = {
 // Console quản trị tổng — chỉ superadmin (M0-03). Tách khỏi /dashboard.
 // Tab Tổ chức: xem có bao nhiêu org + tạo/bật/tắt. Tab Tài khoản: cấp + thu hồi theo org.
 export default function SuperadminPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<"orgs" | "accounts">("orgs");
   const [orgs, setOrgs] = useState<Org[]>([]);
@@ -183,7 +183,10 @@ export default function SuperadminPage() {
           <h1 className="text-2xl font-bold tracking-tight">Quản trị tổng</h1>
           <p className="mt-1 text-sm text-neutral-500">Quản lý mọi tổ chức + cấp tài khoản. Không đọc data nghiệp vụ trong org.</p>
         </div>
-        <Link href="/" className="text-xs font-medium text-neutral-500">← Trang chủ</Link>
+        <div className="flex items-center gap-3">
+          <Link href="/" className="text-xs font-medium text-neutral-500">← Trang chủ</Link>
+          <Button variant="outline" size="sm" onClick={() => logout()}>Đăng xuất</Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
