@@ -7,6 +7,7 @@ import { AttendanceService, AttendanceRecord, AttendanceSheet } from "@/services
 import { Check, X, AlertCircle, Save, CheckCircle, Loader2, Trash2 } from "lucide-react";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
+import DatePicker from "@/components/ui/date-picker";
 import Select from "@/components/ui/select";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Loading from "@/components/ui/loading";
@@ -264,15 +265,11 @@ export default function AttendancePage() {
           ))}
         </Select>
 
-        <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Ngày học (Buổi dạy)</label>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="mt-1 block w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-neutral-800 dark:bg-neutral-950 dark:focus:border-neutral-100 sm:text-xs"
-          />
-        </div>
+        <DatePicker
+          label="Ngày học (Buổi dạy)"
+          value={selectedDate}
+          onChange={setSelectedDate}
+        />
 
         <div className="flex justify-end">
           <Button size="lg" className="w-full sm:w-auto" onClick={handleSave} disabled={saving || records.length === 0}>

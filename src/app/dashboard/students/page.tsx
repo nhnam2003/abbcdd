@@ -13,6 +13,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import EmptyState from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
+import DatePicker from "@/components/ui/date-picker";
 import { uploadStudentAvatar } from "@/shared/infra/storage/supabase-upload";
 
 const initialFormData = {
@@ -582,12 +583,11 @@ export default function StudentsPage() {
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             />
 
-            <Input
+            <DatePicker
               label="Ngày nhập học"
-              type="date"
-              required
               value={formData.joinDate}
-              onChange={(e) => setFormData({ ...formData, joinDate: e.target.value })}
+              onChange={(v) => setFormData({ ...formData, joinDate: v })}
+              required
             />
 
             <div>
@@ -704,8 +704,8 @@ export default function StudentsPage() {
                   ))}
                 </Select>
                 <div className="grid grid-cols-2 gap-4">
-                  <Input label="Từ ngày" type="date" required value={moveForm.holdFrom} onChange={(e) => setMoveForm({ ...moveForm, holdFrom: e.target.value })} />
-                  <Input label="Đến ngày" type="date" required value={moveForm.holdTo} onChange={(e) => setMoveForm({ ...moveForm, holdTo: e.target.value })} />
+                  <DatePicker label="Từ ngày" value={moveForm.holdFrom} onChange={(v) => setMoveForm({ ...moveForm, holdFrom: v })} required />
+                  <DatePicker label="Đến ngày" value={moveForm.holdTo} onChange={(v) => setMoveForm({ ...moveForm, holdTo: v })} required min={moveForm.holdFrom} />
                 </div>
                 <Input label="Lý do (không bắt buộc)" value={moveForm.reason} onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })} />
                 <p className="text-[11px] text-neutral-400">Tháng bảo lưu không sinh phí tháng, điểm danh không tính vắng.</p>

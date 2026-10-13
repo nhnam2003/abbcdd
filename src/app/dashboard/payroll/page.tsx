@@ -5,6 +5,7 @@ import ProtectedRoute from "@/components/protected-route";
 import { useAuth } from "@/context/auth-context";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
+import DatePicker from "@/components/ui/date-picker";
 import Input from "@/components/ui/input";
 import Modal from "@/components/ui/modal";
 import Loading from "@/components/ui/loading";
@@ -241,7 +242,7 @@ function PayrollInner() {
             )}
             <form className="grid grid-cols-2 gap-3" onSubmit={handleAddAdvance}>
               <Input label="Số tiền" type="number" required value={advForm.amount} onChange={(e) => setAdvForm({ ...advForm, amount: Number(e.target.value) })} />
-              <Input label="Ngày" type="date" required value={advForm.date} onChange={(e) => setAdvForm({ ...advForm, date: e.target.value })} />
+              <DatePicker label="Ngày" value={advForm.date} onChange={(v) => setAdvForm({ ...advForm, date: v })} required />
               <div className="col-span-2">
                 <Input label="Ghi chú" value={advForm.note} onChange={(e) => setAdvForm({ ...advForm, note: e.target.value })} />
               </div>

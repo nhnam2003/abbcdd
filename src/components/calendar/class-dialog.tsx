@@ -13,6 +13,7 @@ import {
 } from "./calendar-types";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
+import TimePicker from "@/components/ui/time-picker";
 import Button from "@/components/ui/button";
 
 function DialogContent({ dialog }: { dialog: NonNullable<DialogState> }) {
@@ -134,20 +135,8 @@ function DialogContent({ dialog }: { dialog: NonNullable<DialogState> }) {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input
-              label="Giờ bắt đầu"
-              type="time"
-              required
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-            <Input
-              label="Giờ kết thúc"
-              type="time"
-              required
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
+            <TimePicker label="Giờ bắt đầu" value={start} onChange={setStart} required />
+            <TimePicker label="Giờ kết thúc" value={end} onChange={setEnd} required />
           </div>
 
           <Input

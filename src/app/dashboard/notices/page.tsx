@@ -10,6 +10,7 @@ import Card from "@/components/ui/card";
 import Input from "@/components/ui/input";
 import Select from "@/components/ui/select";
 import EmptyState from "@/components/ui/empty-state";
+import DatePicker from "@/components/ui/date-picker";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { ClassService, type GuitarClass } from "@/services/class.service";
 import { getNoticeRepo } from "@/modules/notifications/container";
@@ -91,8 +92,8 @@ export default function NoticesPage() {
               </option>
             ))}
           </Select>
-          <Input label="Ngày nghỉ" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
-          <Input label="Ngày bù đề xuất (không bắt buộc)" type="date" value={form.makeupDate} onChange={(e) => setForm({ ...form, makeupDate: e.target.value })} />
+          <DatePicker label="Ngày nghỉ" value={form.date} onChange={(v) => setForm({ ...form, date: v })} required />
+          <DatePicker label="Ngày bù đề xuất (không bắt buộc)" value={form.makeupDate} onChange={(v) => setForm({ ...form, makeupDate: v })} min={form.date || undefined} />
           <Input label="Lý do" placeholder="VD: GV đi công tác" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           <div className="flex items-end justify-end sm:col-span-2">
             <Button type="submit" disabled={sending}>

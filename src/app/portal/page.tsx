@@ -11,6 +11,7 @@ import Select from "@/components/ui/select";
 import Loading from "@/components/ui/loading";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
+import DatePicker from "@/components/ui/date-picker";
 import { useToast } from "@/components/ui/toast";
 import NotificationBell from "@/components/reminders/notification-bell";
 import { getNotificationRepo } from "@/modules/notifications/container";
@@ -223,8 +224,8 @@ export default function PortalPage() {
           <Card className="p-5">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Xin nghỉ</p>
             <form className="grid grid-cols-2 gap-3" onSubmit={handleLeave}>
-              <Input label="Từ ngày" type="date" required value={leaveForm.dateFrom} onChange={(e) => setLeaveForm({ ...leaveForm, dateFrom: e.target.value })} />
-              <Input label="Đến ngày" type="date" required value={leaveForm.dateTo} onChange={(e) => setLeaveForm({ ...leaveForm, dateTo: e.target.value })} />
+              <DatePicker label="Từ ngày" value={leaveForm.dateFrom} onChange={(v) => setLeaveForm({ ...leaveForm, dateFrom: v })} required />
+              <DatePicker label="Đến ngày" value={leaveForm.dateTo} onChange={(v) => setLeaveForm({ ...leaveForm, dateTo: v })} required min={leaveForm.dateFrom || undefined} />
               <div className="col-span-2">
                 <Input label="Lý do" value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} />
               </div>

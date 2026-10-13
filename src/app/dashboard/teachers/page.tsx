@@ -11,6 +11,8 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import EmptyState from "@/components/ui/empty-state";
 import { CardSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import DatePicker from "@/components/ui/date-picker";
+import TimePicker from "@/components/ui/time-picker";
 import { Plus, Edit2, Trash2, Phone, Mail, AlertTriangle } from "lucide-react";
 import { getTeacherRepo } from "@/modules/teachers/container";
 import {
@@ -272,8 +274,8 @@ function TeachersInner() {
                 <option value="freelance">Tự do</option>
               </Select>
               <Input label="Rate/giờ (VND)" type="number" required value={form.hourlyRate} onChange={(e) => setForm({ ...form, hourlyRate: Number(e.target.value) })} />
-              <Input label="Hợp đồng từ ngày" type="date" required value={form.contractFrom} onChange={(e) => setForm({ ...form, contractFrom: e.target.value })} />
-              <Input label="Đến ngày (trống = dài hạn)" type="date" value={form.contractTo} onChange={(e) => setForm({ ...form, contractTo: e.target.value })} />
+              <DatePicker label="Hợp đồng từ ngày" value={form.contractFrom} onChange={(v) => setForm({ ...form, contractFrom: v })} required />
+              <DatePicker label="Đến ngày (trống = dài hạn)" value={form.contractTo} onChange={(v) => setForm({ ...form, contractTo: v })} />
             </div>
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -287,8 +289,8 @@ function TeachersInner() {
                       <option key={d} value={d}>{d}</option>
                     ))}
                   </Select>
-                  <Input label="" type="time" value={s.from} onChange={(e) => editSlot(i, { from: e.target.value })} />
-                  <Input label="" type="time" value={s.to} onChange={(e) => editSlot(i, { to: e.target.value })} />
+                  <TimePicker value={s.from} onChange={(v) => editSlot(i, { from: v })} />
+                  <TimePicker value={s.to} onChange={(v) => editSlot(i, { to: v })} />
                   <Button type="button" variant="ghost" size="sm" onClick={() => removeSlot(i)}>Xóa</Button>
                 </div>
               ))}
