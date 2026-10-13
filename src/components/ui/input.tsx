@@ -19,7 +19,7 @@ export default function Input({ label, size = "sm", className = "", ...props }: 
         </label>
       )}
       <input
-        className={`mt-1 block w-full rounded-xl border border-neutral-200 bg-neutral-50 placeholder-neutral-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-neutral-800 dark:bg-neutral-950 dark:placeholder-neutral-600 dark:focus:border-brand-light dark:focus:bg-neutral-900 dark:focus:ring-brand-light/20 ${sizes[size]} ${className}`}
+        className={`mt-1 block w-full rounded-xl border border-neutral-200 bg-neutral-50 placeholder-neutral-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-800 dark:bg-neutral-950 dark:placeholder-neutral-600 dark:focus:border-brand-light dark:focus:bg-neutral-900 dark:focus:ring-brand-light/20 ${sizes[size]} ${className}`}
         {...props}
       />
     </div>
