@@ -82,6 +82,7 @@ export class FirestorePrefsRepo implements IPrefsRepository {
       overdueFee: (v.overdueFee as boolean | undefined) ?? true,
       classTomorrow: (v.classTomorrow as boolean | undefined) ?? true,
       teacherLeave: (v.teacherLeave as boolean | undefined) ?? true,
+      paymentProof: (v.paymentProof as boolean | undefined) ?? true,
       updatedAt: v.updatedAt as string | undefined,
     };
   }

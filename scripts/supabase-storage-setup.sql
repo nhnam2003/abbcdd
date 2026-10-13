@@ -3,8 +3,10 @@
 -- Chạy 1 lần trong Supabase Dashboard > SQL Editor > New query > Run.
 --
 -- Buckets:
---   avatars    : avatar học viên  avatars/{studentId}.jpg  (public read)
---   org-assets : logo/banner quán org-assets/{orgId}/logo.jpg|banner.jpg (public read)
+--   avatars        : avatar học viên  avatars/{studentId}.jpg  (public read)
+--   org-assets     : logo/banner quán org-assets/{orgId}/logo.jpg|banner.jpg (public read)
+--   payment-proofs : biên lai CK payment-proofs/{invoiceId}/{timestamp}.jpg (public read,
+--                    ai có link mới xem được; F2-02)
 --
 -- Lưu ý: public read để <img>/next/image hiển thị trực tiếp không cần signed URL.
 -- Ghi (upload/xóa) hiện mở public để đơn giản vì auth đang ở Firebase, không phải
@@ -13,10 +15,11 @@
 
 insert into storage.buckets (id, name, public)
 values ('avatars', 'avatars', true),
-       ('org-assets', 'org-assets', true)
+       ('org-assets', 'org-assets', true),
+       ('payment-proofs', 'payment-proofs', true)
 on conflict (id) do update set public = true;
 
--- Public read 2 buckets
+-- Public read 3 buckets
 drop policy if exists "Public read avatars" on storage.objects;
 create policy "Public read avatars"
   on storage.objects for select
@@ -26,6 +29,11 @@ drop policy if exists "Public read org-assets" on storage.objects;
 create policy "Public read org-assets"
   on storage.objects for select
   using (bucket_id = 'org-assets');
+
+drop policy if exists "Public read payment-proofs" on storage.objects;
+create policy "Public read payment-proofs"
+  on storage.objects for select
+  using (bucket_id = 'payment-proofs');
 
 -- Cho phép upload/update/delete (app hiện upload trực tiếp từ browser bằng anon key).
 -- Nếu muốn siết: xóa 4 policy insert/update/delete bên dưới và upload qua API server.
@@ -58,3 +66,18 @@ drop policy if exists "Allow delete org-assets" on storage.objects;
 create policy "Allow delete org-assets"
   on storage.objects for delete
   using (bucket_id = 'org-assets');
+
+drop policy if exists "Allow upload payment-proofs" on storage.objects;
+create policy "Allow upload payment-proofs"
+  on storage.objects for insert
+  with check (bucket_id = 'payment-proofs');
+
+drop policy if exists "Allow update payment-proofs" on storage.objects;
+create policy "Allow update payment-proofs"
+  on storage.objects for update
+  using (bucket_id = 'payment-proofs');
+
+drop policy if exists "Allow delete payment-proofs" on storage.objects;
+create policy "Allow delete payment-proofs"
+  on storage.objects for delete
+  using (bucket_id = 'payment-proofs');

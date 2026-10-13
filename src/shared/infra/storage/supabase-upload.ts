@@ -4,17 +4,20 @@
 // Firestore + Auth vẫn giữ Firebase — file này chỉ trả về public URL string
 // để lưu vào Firestore field avatarUrl/logoUrl/bannerUrl như cũ.
 //
-// Buckets (tạo 1 lần trong Supabase Dashboard > Storage):
-//   - avatars    (public, cho <img> hiển thị trực tiếp)
-//   - org-assets (public, logo/banner theo org)
+// Buckets (tạo 1 lần trong Supabase Dashboard > Storage — xem scripts/supabase-storage-setup.sql):
+//   - avatars        (public, cho <img> hiển thị trực tiếp)
+//   - org-assets     (public, logo/banner theo org)
+//   - payment-proofs (public, biên lai CK HV nộp — ai có link mới xem được)
 // Path:
 //   - avatars/{studentId}.jpg
 //   - org-assets/{orgId}/logo.jpg , org-assets/{orgId}/banner.jpg
+//   - payment-proofs/{invoiceId}/{timestamp}.jpg (giữ nhiều bản để đối chiếu)
 
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 
 const AVATAR_BUCKET = "avatars";
 const ORG_BUCKET = "org-assets";
+const PROOF_BUCKET = "payment-proofs";
 const MAX_BYTES = 2 * 1024 * 1024;
 const TARGET_MAX_DIM = 512;
 
@@ -122,4 +125,41 @@ export async function uploadOrgAsset(
     throw new Error(`Upload ${kind} thất bại: ${error.message}`);
   }
   return publicUrlOf(ORG_BUCKET, path);
+}
+
+// F2-02: biên lai chuyển khoản HV nộp. Giữ chữ đọc được nên nén nhẹ hơn avatar
+// (max 1024px, quality 0.88). Mỗi lần nộp 1 file mới theo timestamp để đối chiếu.
+export async function uploadPaymentProof(invoiceId: string, file: File): Promise<string> {
+  const sb = requireClient();
+  if (!invoiceId) throw new Error("Thiếu hóa đơn nên không nộp được biên lai.");
+  assertImage(file);
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+  let blob: Blob = file;
+  if (scale < 1 || file.size > MAX_BYTES) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const out = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.88)
+      );
+      if (out) blob = out;
+    }
+  }
+  const path = `${invoiceId}/${Date.now()}.jpg`;
+  const { error } = await sb.storage
+    .from(PROOF_BUCKET)
+    .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) {
+    if (/bucket|not found|row-level/i.test(error.message)) {
+      throw new Error(
+        `Bucket "${PROOF_BUCKET}" chưa có / chưa public. Chạy scripts/supabase-storage-setup.sql trong Supabase SQL Editor rồi thử lại.`
+      );
+    }
+    throw new Error(`Upload biên lai thất bại: ${error.message}`);
+  }
+  return publicUrlOf(PROOF_BUCKET, path);
 }

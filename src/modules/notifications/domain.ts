@@ -3,9 +3,9 @@
 // Kênh gửi trừu tượng ở ports.ts (IChannel) — hiện chạy kênh in-app, sau gắn
 // push PWA / Zalo / SMS mà không đập lại planners.
 
-export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave";
+export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave" | "payment_proof";
 
-export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave"];
+export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave", "payment_proof"];
 
 export interface Notification {
   id: string;
@@ -32,13 +32,15 @@ export interface NotifyPrefs {
   overdueFee: boolean;
   classTomorrow: boolean;
   teacherLeave: boolean;
+  paymentProof: boolean;
   updatedAt?: string;
 }
 
-export const DEFAULT_PREFS: Pick<NotifyPrefs, "overdueFee" | "classTomorrow" | "teacherLeave"> = {
+export const DEFAULT_PREFS: Pick<NotifyPrefs, "overdueFee" | "classTomorrow" | "teacherLeave" | "paymentProof"> = {
   overdueFee: true,
   classTomorrow: true,
   teacherLeave: true,
+  paymentProof: true,
 };
 
 // GV báo nghỉ 1 buổi (lưu để tra cứu + sweep fan-out cho PH).
@@ -100,7 +102,8 @@ export function prefOf(prefs: NotifyPrefs | null, type: NotificationType): boole
   if (!prefs) return true;
   if (type === "overdue_fee") return prefs.overdueFee;
   if (type === "class_tomorrow") return prefs.classTomorrow;
-  return prefs.teacherLeave;
+  if (type === "teacher_leave") return prefs.teacherLeave;
+  return prefs.paymentProof ?? true;
 }
 
 function fmtVND(n: number): string {
@@ -134,4 +137,27 @@ export function leaveBody(date: string, reason: string, makeupDate?: string): st
   const base = `Lớp nghỉ ngày ${date}${reason ? ` (lý do: ${reason})` : ""}.`;
   if (makeupDate) return `${base} Lịch học bù đề xuất: ngày ${makeupDate}. Bấm để xem chi tiết.`;
   return `${base} Lịch bù sẽ báo sau. Bấm để xem chi tiết.`;
+}
+
+// F2-02: HV nộp biên lai → báo GV duyệt; GV duyệt/từ chối → báo PH.
+export function proofSubmittedTitle(): string {
+  return "Biên lai mới cần duyệt";
+}
+
+export function proofSubmittedBody(studentName: string, month: string, amount: number): string {
+  return (
+    `${studentName} vừa nộp biên lai chuyển khoản tháng ${month} ` +
+    `(${new Intl.NumberFormat("vi-VN").format(amount)}đ). Mở hóa đơn để đối chiếu và duyệt.`
+  );
+}
+
+export function proofReviewedTitle(approved: boolean): string {
+  return approved ? "Biên lai đã được duyệt" : "Biên lai bị từ chối";
+}
+
+export function proofReviewedBody(month: string, amount: number, approved: boolean): string {
+  if (approved) {
+    return `Hóa đơn tháng ${month} (${new Intl.NumberFormat("vi-VN").format(amount)}đ) đã được xác nhận. Cảm ơn bạn.`;
+  }
+  return `Biên lai tháng ${month} chưa khớp. Vui lòng kiểm tra và nộp lại ảnh rõ hơn.`;
 }

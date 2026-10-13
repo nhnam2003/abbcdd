@@ -144,7 +144,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields(['orgId', 'uid', 'type', 'title', 'body', 'link', 'dedupKey', 'read', 'createdAt'])
         && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 100
-        && data.type in ['overdue_fee', 'class_tomorrow', 'teacher_leave']
+        && data.type in ['overdue_fee', 'class_tomorrow', 'teacher_leave', 'payment_proof']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
         && data.dedupKey is string && data.dedupKey.size() >= 1 && data.dedupKey.size() <= 200
@@ -152,9 +152,10 @@ service cloud.firestore {
     }
 
     function isValidPrefs(data) {
-      return hasOnlyAllowedFields(['uid', 'orgId', 'overdueFee', 'classTomorrow', 'teacherLeave', 'updatedAt'])
+      return hasOnlyAllowedFields(['uid', 'orgId', 'overdueFee', 'classTomorrow', 'teacherLeave', 'paymentProof', 'updatedAt'])
         && data.uid is string && data.orgId is string
-        && data.overdueFee is bool && data.classTomorrow is bool && data.teacherLeave is bool;
+        && data.overdueFee is bool && data.classTomorrow is bool && data.teacherLeave is bool
+        && (!('paymentProof' in data) || data.paymentProof is bool);
     }
 
     function isValidNotice(data) {

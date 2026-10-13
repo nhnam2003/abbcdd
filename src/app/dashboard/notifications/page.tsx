@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   overdue_fee: "Nhắc phí",
   class_tomorrow: "Nhắc lịch",
   teacher_leave: "Báo nghỉ",
+  payment_proof: "Biên lai",
 };
 
 export default function NotificationsPage() {
