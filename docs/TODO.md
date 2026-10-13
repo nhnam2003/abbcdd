@@ -39,7 +39,7 @@ Tiến độ code: **36 xong · 1 dở · 11 chưa** (test tay Console không t�
 - [x] P3-03 Collections + schema + migrate — [task](phases/P3.md#p3-03) (đếm 7/5/12/4 ok; còn reload máy khác)
 - [x] P3-04 Security Rules theo role — [task](phases/P3.md#p3-04) (đã deploy; còn test emulator)
 - [x] P3-05 Cache offline + sync đa tab — [task](phases/P3.md#p3-05) (còn test tắt mạng + 2 tab)
-- [x] P3-06 Storage ảnh Supabase — [task](phases/P3.md#p3-06) (code xong 13/10: upload avatar/logo/banner + form preview + build/test xanh; còn chạy SQL bucket + test tay)
+- [x] P3-06 Storage ảnh Supabase — [task](phases/P3.md#p3-06) (code xong 13/10; rules Firestore đã deploy 14/10; buckets đã tạo qua API 14/10 — còn chạy SQL policies + test tay upload)
 - [~] P3-07 Function invoice tháng + backup — [task](phases/P3.md#p3-07) (xong code; kẹt: cần Blaze + deploy riêng)
 
 ## Block B — Tính năng mới (chỉ làm khi Block A xong)
@@ -62,8 +62,8 @@ Từ F1 trở đi mọi tính năng mặc định trong phạm vi 1 org (không 
 
 ### F2. Portal + thanh toán (0/4)
 - [x] F2-01 Portal phụ huynh/học viên — [task](phases/F2.md#f2-01) (portal riêng + xin nghỉ + duyệt tự excused + smoke e2e 9/9)
-- [x] F2-02 Bill thủ công GV tạo/HV nộp/GV duyệt — [task](phases/F2.md#f2-02) (code xong 13/10: proof fields + QR VietQR + upload Supabase + duyệt + notify + build/test xanh; còn deploy rules + SQL bucket + test tay)
-- [x] F2-03 Nhắc phí/nhắc lịch — [task](phases/F2.md#f2-03) (code xong 13/10: module notifications + sweep API + chuông + prefs + build/test xanh; còn deploy rules + test tay)
+- [x] F2-02 Bill thủ công GV tạo/HV nộp/GV duyệt — [task](phases/F2.md#f2-02) (code xong 13/10; rules đã deploy 14/10; còn SQL policies Supabase + test tay full flow)
+- [x] F2-03 Nhắc phí/nhắc lịch — [task](phases/F2.md#f2-03) (code xong 13/10; rules + indexes đã deploy 14/10; còn test tay sweep/notice)
 - [ ] F2-04 Landing lead/học thử — [task](phases/F2.md#f2-04)
 
 ### F3. Đa chi nhánh (0/5)
