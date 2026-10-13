@@ -138,6 +138,32 @@ service cloud.firestore {
         && data.records is list && data.records.size() <= 50;
     }
 
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields(['orgId', 'uid', 'type', 'title', 'body', 'link', 'dedupKey', 'read', 'createdAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 100
+        && data.type in ['overdue_fee', 'class_tomorrow', 'teacher_leave']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.dedupKey is string && data.dedupKey.size() >= 1 && data.dedupKey.size() <= 200
+        && data.read is bool;
+    }
+
+    function isValidPrefs(data) {
+      return hasOnlyAllowedFields(['uid', 'orgId', 'overdueFee', 'classTomorrow', 'teacherLeave', 'updatedAt'])
+        && data.uid is string && data.orgId is string
+        && data.overdueFee is bool && data.classTomorrow is bool && data.teacherLeave is bool;
+    }
+
+    function isValidNotice(data) {
+      return hasOnlyAllowedFields(['orgId', 'classId', 'className', 'date', 'makeupDate', 'reason', 'byUid', 'byName', 'fannedOut', 'createdAt'])
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 100
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('reason' in data) || !(data.reason is string) || data.reason.size() <= 500);
+    }
+
     // organizations: superadmin full; chủ/admin đọc org mình; chủ sửa branding
     // (không được đổi active/plan/ownerUid).
     match /organizations/{orgId} {
@@ -283,6 +309,42 @@ service cloud.firestore {
       allow create: if isSuperadmin() || (isOrgManager() && createInOwnOrg());
       allow update: if isSuperadmin()
         || (isOrgManager() && createInOwnOrg() && request.resource.data.orgId == resource.data.orgId);
+      allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
+    }
+
+    // notifications (F2-03): mỗi người chỉ đọc doc của mình (uid == mình, cùng org);
+    // tạo bởi sweep server (Admin SDK bypass) hoặc manager cùng org; user chỉ được
+    // đổi cờ read của chính mình; không sửa nội dung, không xóa (giữ log tra cứu).
+    match /notifications/{id} {
+      allow get: if isSuperadmin()
+        || (isAuthenticated() && resource.data.uid == request.auth.uid && resource.data.orgId == userOrg());
+      allow list: if isSuperadmin() || isAuthenticated();
+      allow create: if isSuperadmin()
+        || (isOrgManager() && createInOwnOrg() && isValidNotification(request.resource.data));
+      allow update: if isAuthenticated()
+        && resource.data.uid == request.auth.uid && resource.data.orgId == userOrg()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isSuperadmin();
+    }
+
+    // notification_prefs (F2-03): chủ doc (id == uid) đọc/ghi; manager đọc thành viên org.
+    match /notification_prefs/{uid} {
+      allow get: if isOwner(uid) || isSuperadmin() || (isOrgManager() && resource.data.orgId == userOrg());
+      allow list: if isSuperadmin();
+      allow create, update: if (isOwner(uid) || isSuperadmin())
+        && request.resource.data.uid == uid
+        && (isSuperadmin() || request.resource.data.orgId == userOrg())
+        && isValidPrefs(request.resource.data);
+      allow delete: if isSuperadmin();
+    }
+
+    // class_notices (F2-03): thành viên org đọc; GV + manager cùng org được báo nghỉ.
+    match /class_notices/{id} {
+      allow get, list: if isAuthenticated() && (isSuperadmin() || sameOrg());
+      allow create: if (isSuperadmin() || ((isOrgManager() || isTeacher()) && createInOwnOrg()))
+        && isValidNotice(request.resource.data);
+      allow update: if isSuperadmin()
+        || (isOrgManager() && sameOrg() && orgUnchanged());
       allow delete: if isSuperadmin() || (isOrgManager() && sameOrg());
     }
 
