@@ -5,6 +5,7 @@ import Navbar from "@/components/navbar";
 import ProtectedRoute from "@/components/protected-route";
 import OfflineBanner from "@/components/pwa/offline-banner";
 import InstallPrompt from "@/components/pwa/install-prompt";
+import AutoSweep from "@/components/reminders/auto-sweep";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
@@ -46,6 +47,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex h-dvh w-full overflow-hidden bg-neutral-50 dark:bg-neutral-950">
         <OfflineBanner />
         <InstallPrompt />
+        <AutoSweep />
         <Sidebar className="hidden lg:flex" />
 
         {sidebarOpen && (
