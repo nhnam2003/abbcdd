@@ -157,7 +157,7 @@
         { "fieldPath": "monthKey", "order": "ASCENDING" },
         { "fieldPath": "__name__", "order": "ASCENDING" }
       ]
-    }
+    },
     {
       "collectionGroup": "notifications",
       "queryScope": "COLLECTION",
