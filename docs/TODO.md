@@ -5,7 +5,7 @@ Ghi chú trong ngoặc = việc còn lại. Chi tiết mở file phase tương �
 Quy tắc tick: tick cả dòng này + header `Status` trong task. Không tick nếu còn việc code.
 Quy ước P = sửa/ổn định (làm trước), F = tính năng mới (làm sau). Thứ tự: P0 → P1 → P2 → P3 → M0 → F1 → F2 → F3 → F4.
 
-Tiến độ code: **34 xong · 1 dở · 13 chưa** (test tay Console không tính vào tick).
+Tiến độ code: **35 xong · 1 dở · 12 chưa** (test tay Console không tính vào tick).
 
 ## Block A — Sửa + lên backend (làm trước)
 
@@ -63,7 +63,7 @@ Từ F1 trở đi mọi tính năng mặc định trong phạm vi 1 org (không 
 ### F2. Portal + thanh toán (0/4)
 - [x] F2-01 Portal phụ huynh/học viên — [task](phases/F2.md#f2-01) (portal riêng + xin nghỉ + duyệt tự excused + smoke e2e 9/9)
 - [ ] F2-02 Thanh toán online + webhook — [task](phases/F2.md#f2-02)
-- [ ] F2-03 Nhắc phí/nhắc lịch — [task](phases/F2.md#f2-03)
+- [x] F2-03 Nhắc phí/nhắc lịch — [task](phases/F2.md#f2-03) (code xong 13/10: module notifications + sweep API + chuông + prefs + build/test xanh; còn deploy rules + test tay)
 - [ ] F2-04 Landing lead/học thử — [task](phases/F2.md#f2-04)
 
 ### F3. Đa chi nhánh (0/5)
