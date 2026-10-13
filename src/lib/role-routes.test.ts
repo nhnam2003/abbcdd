@@ -11,7 +11,8 @@ describe("rolesForPath", () => {
     expect(rolesForPath("/dashboard/attendance")).toContain("teacher");
     expect(rolesForPath("/dashboard/attendance")).not.toContain("student");
     expect(rolesForPath("/dashboard/billing")).toContain("student");
-    expect(rolesForPath("/dashboard/billing")).not.toContain("teacher");
+    // F2-02: GV tạo bill + duyệt biên lai lớp mình dạy.
+    expect(rolesForPath("/dashboard/billing")).toContain("teacher");
   });
   it("overview/schedule/profile cho mọi role login", () => {
     for (const p of ["/dashboard", "/dashboard/schedule", "/dashboard/profile"]) {

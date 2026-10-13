@@ -11,6 +11,9 @@ import { getAdminDb, initAdmin, isAdminConfigured } from "@/lib/firebase-admin";
 import { getCaller, deny, bad } from "../_lib/authz";
 import {
   addDaysISO,
+  dedupKey,
+  proofReviewedBody,
+  proofReviewedTitle,
   toISODate,
   vnDayName,
   type ClassNotice,
@@ -95,6 +98,70 @@ export async function POST(req: NextRequest) {
       createdAt: new Date().toISOString(),
     });
     return NextResponse.json({ id: ref.id });
+  }
+
+  // --- Duyệt biên lai (F2-02): GV chỉ lớp mình dạy, manager mọi bill org mình ---
+  if (action === "review") {
+    if (!["owner", "admin", "teacher"].includes(caller.role)) return deny("Chỉ GV/quản lý duyệt biên lai.");
+    const invoiceId = body?.invoiceId as string | undefined;
+    const approve = body?.approve as boolean | undefined;
+    if (!invoiceId || typeof approve !== "boolean") return bad("Thiếu hóa đơn / kết quả duyệt.");
+    const orgId = caller.orgId!;
+    const ref = db.collection("invoices").doc(invoiceId);
+    const snap = await ref.get();
+    if (!snap.exists) return bad("Hóa đơn không tồn tại.");
+    const inv = snap.data() as {
+      orgId: string; studentId: string; studentName: string; month: string; amount: number;
+      status: string; classId: string; proofStatus?: string; proofSubmittedAt?: string;
+    };
+    if (inv.orgId !== orgId) return deny();
+    if (inv.status !== "pending" || (inv.proofStatus ?? "none") !== "submitted") {
+      return bad("Không có biên lai nào đang chờ duyệt.");
+    }
+    if (caller.role === "teacher") {
+      const cls = await db.collection("classes").doc(inv.classId).get();
+      if (!cls.exists || (cls.data()?.teacherId as string) !== caller.uid) {
+        return deny("Bạn chỉ được duyệt bill lớp mình dạy.");
+      }
+    }
+    const now = new Date().toISOString();
+    if (approve) {
+      await ref.update({ proofStatus: "approved", status: "paid", paidAt: now });
+    } else {
+      await ref.update({ proofStatus: "rejected" });
+    }
+    // Báo PH/HV có liên kết (tôn trọng prefs tắt).
+    try {
+      const linked = await db
+        .collection("users")
+        .where("orgId", "==", orgId)
+        .where("role", "in", ["parent", "student"])
+        .get();
+      const prefsSnap = await db.collection("notification_prefs").where("orgId", "==", orgId).get();
+      const off = new Set(
+        prefsSnap.docs.filter((d) => (d.data().paymentProof as boolean) === false).map((d) => d.id)
+      );
+      const stamp = (inv.proofSubmittedAt as string) ?? now;
+      for (const u of linked.docs) {
+        const ids = (u.data().linkedStudentIds as string[]) ?? (u.data().role === "student" ? [u.id] : []);
+        if (!ids.includes(inv.studentId) || off.has(u.id)) continue;
+        const key = dedupKey("payment_proof", `${snap.id}|${stamp}|${approve ? "ok" : "no"}`, u.id);
+        const dup = await db.collection("notifications").where("dedupKey", "==", key).limit(1).get();
+        if (!dup.empty) continue;
+        await db.collection("notifications").add({
+          orgId,
+          uid: u.id,
+          type: "payment_proof",
+          title: proofReviewedTitle(approve),
+          body: proofReviewedBody(inv.month, inv.amount, approve),
+          link: "/portal",
+          dedupKey: key,
+          read: false,
+          createdAt: now,
+        });
+      }
+    } catch {}
+    return NextResponse.json({ ok: true, approved: approve });
   }
 
   // --- Sweep (manager) ---

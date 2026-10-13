@@ -93,7 +93,7 @@ const menuItems = [
     name: "Học phí & Hóa đơn",
     path: "/dashboard/billing",
     icon: CreditCard,
-    roles: ["owner", "admin", "student"],
+    roles: ["owner", "admin", "teacher", "student"],
   },
   {
     name: "Thành viên",

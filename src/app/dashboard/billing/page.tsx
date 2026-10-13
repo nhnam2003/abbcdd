@@ -18,11 +18,14 @@ import { useToast } from "@/components/ui/toast";
 import EmptyState from "@/components/ui/empty-state";
 import Badge from "@/components/ui/badge";
 import { Table, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import { apiFetch } from "@/lib/api-client";
 
 export default function BillingPage() {
   const { user, org } = useAuth();
   const toast = useToast();
   const isAdmin = user?.role === "admin" || user?.role === "owner";
+  // F2-02: GV tạo bill + duyệt biên lai các lớp mình dạy.
+  const isTeacher = user?.role === "teacher";
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<GuitarClass[]>([]);
@@ -127,9 +130,13 @@ export default function BillingPage() {
           StudentService.getAllStudents(),
           ClassService.getAllClasses(),
         ]);
-        setInvoices(invoicesData);
-        setStudents(studentsData);
-        setClasses(classesData);
+        // GV chỉ thấy bill các lớp mình dạy.
+        const myClasses = isTeacher && user ? classesData.filter((c) => c.teacherId === user.uid) : classesData;
+        const myClassIds = new Set(myClasses.map((c) => c.id));
+        const myStudentIds = new Set(myClasses.flatMap((c) => c.studentIds));
+        setInvoices(isTeacher ? invoicesData.filter((v) => myClassIds.has(v.classId)) : invoicesData);
+        setStudents(isTeacher ? studentsData.filter((s) => myStudentIds.has(s.id)) : studentsData);
+        setClasses(myClasses);
         if (studentsData.length > 0) {
           setFormData(prev => ({ ...prev, studentId: studentsData[0].id }));
         }
@@ -166,6 +173,35 @@ export default function BillingPage() {
         toast.error(err instanceof Error ? err.message : "Không đổi được trạng thái.");
       }
     };
+
+  // F2-02: duyệt / từ chối biên lai CK (qua API để báo PH).
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const handleReview = async (invoiceId: string, approve: boolean) => {
+    setReviewingId(invoiceId);
+    try {
+      await apiFetch("/api/reminders", {
+        method: "POST",
+        body: JSON.stringify({ action: "review", invoiceId, approve }),
+      });
+      setInvoices((prev) =>
+        prev.map((inv) =>
+          inv.id === invoiceId
+            ? {
+                ...inv,
+                proofStatus: approve ? "approved" : "rejected",
+                status: approve ? "paid" : inv.status,
+                paidAt: approve ? new Date().toISOString() : inv.paidAt,
+              }
+            : inv
+        )
+      );
+      toast.success(approve ? "Đã duyệt, hóa đơn chuyển sang Đã đóng." : "Đã từ chối, PH nộp lại biên lai.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không duyệt được.");
+    } finally {
+      setReviewingId(null);
+    }
+  };
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,6 +243,11 @@ export default function BillingPage() {
             .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
         );
       } else {
+        const pickedClass = classes.find((c) => c.id === formData.classId);
+        if (isTeacher && user && pickedClass?.teacherId !== user.uid) {
+          setFormError("Bạn chỉ được tạo bill cho lớp mình dạy.");
+          return;
+        }
         const newInv = await BillingService.createInvoice({
           studentId: formData.studentId,
           studentName: selectedStudent?.name || "Học viên",
@@ -214,8 +255,10 @@ export default function BillingPage() {
           className: selectedClass?.name || "Lớp học Guitar",
           month: formData.month,
           amount: formData.amount,
-          status: formData.status,
-          paidAt: formData.status === "paid" ? new Date().toISOString() : undefined,
+          // GV tạo bill luôn pending (rules chặn GV tạo bill paid sẵn).
+          status: isTeacher ? "pending" : formData.status,
+          paidAt: !isTeacher && formData.status === "paid" ? new Date().toISOString() : undefined,
+          createdByUid: user?.uid,
         });
         setInvoices(prev =>
           [...prev, newInv].sort((a, b) => b.monthKey.localeCompare(a.monthKey))
@@ -258,8 +301,7 @@ export default function BillingPage() {
     setShowModal(true);
   };
 
-  const confirmDelete = async () => {
-    if (!deletingInvoice) return;
+  const confirmDelete = async () => {    if (!deletingInvoice) return;
     setDeleting(true);
     try {
       await BillingService.deleteInvoice(deletingInvoice.id);
@@ -360,6 +402,7 @@ export default function BillingPage() {
               { label: "Tháng", align: "center" },
               { label: "Số tiền", align: "right" },
               { label: "Tình trạng", align: "center" },
+              { label: "Biên lai", align: "center" },
               { label: "Hành động", align: "center" },
             ]}
           />
@@ -384,15 +427,52 @@ export default function BillingPage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="text-center">
+                  {(inv.proofStatus ?? "none") === "none" ? (
+                    <span className="text-[11px] text-neutral-400">—</span>
+                  ) : (
+                    <div className="flex flex-col items-center gap-1">
+                      {inv.proofUrl && (
+                        <a href={inv.proofUrl} target="_blank" rel="noreferrer" className="text-[11px] font-semibold underline">
+                          Xem ảnh
+                        </a>
+                      )}
+                      <Badge variant={inv.proofStatus === "approved" ? "emerald" : inv.proofStatus === "submitted" ? "neutral" : "rose"}>
+                        {inv.proofStatus === "approved" ? "Đã duyệt" : inv.proofStatus === "submitted" ? "Chờ duyệt" : "Bị từ chối"}
+                      </Badge>
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1.5">
-                    <Button
-                      variant={inv.status === "paid" ? "rose" : "emerald"}
-                      size="sm"
-                      onClick={() => handleToggleStatus(inv.id, inv.status)}
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      {inv.status === "paid" ? "Đổi sang Chưa đóng" : "Xác nhận Đã đóng"}
-                    </Button>
+                    {inv.proofStatus === "submitted" && inv.status === "pending" ? (
+                      <>
+                        <Button
+                          variant="emerald"
+                          size="sm"
+                          disabled={reviewingId === inv.id}
+                          onClick={() => handleReview(inv.id, true)}
+                        >
+                          {reviewingId === inv.id ? "Đang duyệt..." : "Duyệt bill"}
+                        </Button>
+                        <Button
+                          variant="rose"
+                          size="sm"
+                          disabled={reviewingId === inv.id}
+                          onClick={() => handleReview(inv.id, false)}
+                        >
+                          Từ chối
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant={inv.status === "paid" ? "rose" : "emerald"}
+                        size="sm"
+                        onClick={() => handleToggleStatus(inv.id, inv.status)}
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        {inv.status === "paid" ? "Đổi sang Chưa đóng" : "Xác nhận Đã đóng"}
+                      </Button>
+                    )}
                     {isAdmin && (
                       <>
                         {inv.status === "paid" && (
@@ -471,14 +551,16 @@ export default function BillingPage() {
               />
             </div>
 
-            <Select
-              label="Trạng thái đóng phí"
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value as "paid" | "pending" })}
-            >
-              <option value="pending">Chưa thanh toán</option>
-              <option value="paid">Đã thanh toán</option>
-            </Select>
+            {!isTeacher && (
+              <Select
+                label="Trạng thái đóng phí"
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value as "paid" | "pending" })}
+              >
+                <option value="pending">Chưa thanh toán</option>
+                <option value="paid">Đã thanh toán</option>
+              </Select>
+            )}
 
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="outline" onClick={() => { setShowModal(false); setEditingInvoice(null); }}>
