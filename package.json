@@ -10,6 +10,7 @@
     "test": "vitest run",
     "migrate": "node scripts/migrate-to-firestore.mjs",
     "seed:users": "node scripts/seed-auth-users.mjs",
+    "seed:four": "node scripts/seed-four-roles.mjs",
     "check:orphans": "node scripts/check-orphans.mjs",
     "backfill:org": "node scripts/backfill-org.mjs",
     "verify:org": "node scripts/verify-org-isolation.mjs",
