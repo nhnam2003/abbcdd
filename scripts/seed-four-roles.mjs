@@ -1,8 +1,12 @@
 // Seed 4 tài khoản test full flow bill (admin/GV/HV/PH) + lớp demo + link PH-con.
-// Chạy: npm run seed:four  (cần ORG_ID, mặc định org hiện tại của quán)
+// KHÔNG hardcode: mọi giá trị truyền qua tham số, org chọn từ DB casual.
+// Chạy:
+//   node scripts/seed-four-roles.mjs --list-orgs
+//   node scripts/seed-four-roles.mjs --org <orgId> [--admin-email ..] [--teacher-email ..]
+//     [--student-email ..] [--parent-email ..] [--student-phone ..] [--teacher-phone ..]
+//     [--class-name ..] [--tuition ..] [--schedule-day ..] [--schedule-time ..]
 // - Idempotent: email đã tồn tại → chỉ đảm bảo doc users đúng role/org/link, không đổi password.
 // - Password tạm chỉ in ra cho user MỚI — báo user đổi ngay ở /dashboard/profile.
-// - Tạo kèm: 1 hồ sơ HV + 1 lớp demo do GV dạy + HV trong lớp + PH liên kết con.
 
 import nextEnv from "@next/env";
 nextEnv.loadEnvConfig(process.cwd());
@@ -18,7 +22,15 @@ function mustEnv(name) {
   return v;
 }
 
-const ORG_ID = process.env.ORG_ID || "cnxoK6eqZeIPXK0tiZLX";
+function arg(name, def) {
+  const i = process.argv.indexOf(`--${name}`);
+  if (i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--")) return process.argv[i + 1];
+  return def;
+}
+function has(name) {
+  return process.argv.includes(`--${name}`);
+}
+
 const now = () => new Date().toISOString();
 
 if (getApps().length === 0) {
@@ -33,13 +45,6 @@ if (getApps().length === 0) {
 const auth = getAuth();
 const db = getFirestore();
 
-const seeds = [
-  { email: "admin.test@maycenter.local", role: "admin", displayName: "Quản Trị Demo" },
-  { email: "teacher.test@maycenter.local", role: "teacher", displayName: "Thầy Demo Guitar" },
-  { email: "student.test@maycenter.local", role: "student", displayName: "HV Demo" },
-  { email: "parent.test@maycenter.local", role: "parent", displayName: "PH Demo" },
-];
-
 function tempPassword() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const bytes = randomBytes(10);
@@ -48,48 +53,87 @@ function tempPassword() {
   return s;
 }
 
-async function ensureUser(s) {
+async function ensureUser(email, role, displayName, orgId) {
   let uid;
   let password = null;
   try {
-    uid = (await auth.getUserByEmail(s.email)).uid;
-    console.log(`[skip] auth ${s.email} đã tồn tại — không đổi password`);
+    uid = (await auth.getUserByEmail(email)).uid;
+    console.log(`[skip] auth ${email} đã tồn tại — không đổi password`);
   } catch (e) {
     if (e.code !== "auth/user-not-found") throw e;
     password = tempPassword();
-    uid = (await auth.createUser({ email: s.email, password, displayName: s.displayName })).uid;
-    console.log(`[create] auth ${s.email} (uid=${uid}) password-tam=${password}  <-- đổi ngay sau login`);
+    uid = (await auth.createUser({ email, password, displayName })).uid;
+    console.log(`[create] auth ${email} (uid=${uid}) password-tam=${password}  <-- đổi ngay sau login`);
   }
   const ref = db.collection("users").doc(uid);
   const snap = await ref.get();
-  const base = { email: s.email, displayName: s.displayName, role: s.role, orgId: ORG_ID };
+  const base = { email, displayName, role, orgId };
   if (!snap.exists) {
     await ref.set({ ...base, createdAt: now(), serverCreatedAt: FieldValue.serverTimestamp() });
-    console.log(`[create] users/${uid} role=${s.role} org=${ORG_ID}`);
+    console.log(`[create] users/${uid} role=${role} org=${orgId}`);
   } else {
     await ref.set(base, { merge: true });
-    console.log(`[ensure] users/${uid} role=${s.role} org=${ORG_ID}`);
+    console.log(`[ensure] users/${uid} role=${role} org=${orgId}`);
   }
   return { uid, password };
 }
 
 async function main() {
-  const org = await db.collection("organizations").doc(ORG_ID).get();
-  if (!org.exists) throw new Error(`Org ${ORG_ID} không tồn tại.`);
-  console.log(`[org] ${(org.data().name || ORG_ID)} (${ORG_ID})`);
+  if (has("list-orgs")) {
+    const snap = await db.collection("organizations").get();
+    if (snap.empty) console.log("(chưa có org nào — superadmin tạo ở /superadmin trước)");
+    for (const d of snap.docs) {
+      console.log(`${d.id}  name=${d.data().name || "?"}  active=${d.data().active}`);
+    }
+    return;
+  }
+
+  const orgId = arg("org", process.env.ORG_ID || "");
+  if (!orgId) {
+    throw new Error("Thiếu --org <orgId>. Chạy --list-orgs để xem org trong DB.");
+  }
+  const org = await db.collection("organizations").doc(orgId).get();
+  if (!org.exists) throw new Error(`Org ${orgId} không tồn tại trong DB.`);
+  console.log(`[org] ${(org.data().name || orgId)} (${orgId}) — dữ liệu thật từ DB`);
+
+  const cfg = {
+    adminEmail: arg("admin-email", ""),
+    teacherEmail: arg("teacher-email", ""),
+    studentEmail: arg("student-email", ""),
+    parentEmail: arg("parent-email", ""),
+    studentPhone: arg("student-phone", ""),
+    teacherPhone: arg("teacher-phone", ""),
+    className: arg("class-name", ""),
+    tuition: Number(arg("tuition", "")),
+    scheduleDay: arg("schedule-day", ""),
+    scheduleTime: arg("schedule-time", ""),
+  };
+  const missing = Object.entries(cfg)
+    .filter(([, v]) => v === "" || Number.isNaN(v))
+    .map(([k]) => `--${k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`);
+  if (missing.length > 0) {
+    throw new Error(`Thiếu tham số: ${missing.join(", ")}. Không dùng giá trị mặc định.`);
+  }
+
+  const seeds = [
+    { email: cfg.adminEmail, role: "admin", displayName: "Quản Trị Demo" },
+    { email: cfg.teacherEmail, role: "teacher", displayName: "Thầy Demo Guitar" },
+    { email: cfg.studentEmail, role: "student", displayName: "HV Demo" },
+    { email: cfg.parentEmail, role: "parent", displayName: "PH Demo" },
+  ];
 
   const ids = {};
   for (const s of seeds) {
-    const r = await ensureUser(s);
+    const r = await ensureUser(s.email, s.role, s.displayName, orgId);
     ids[s.role] = { ...r, email: s.email };
   }
 
-  // 1 hồ sơ HV demo (SĐT riêng, tránh trùng).
+  // Hồ sơ HV: tìm theo SĐT truyền vào (dữ liệu thật, không SĐT cứng).
   let studentId;
   const existedStudent = await db
     .collection("students")
-    .where("orgId", "==", ORG_ID)
-    .where("phoneNumber", "==", "0900000001")
+    .where("orgId", "==", orgId)
+    .where("phoneNumber", "==", cfg.studentPhone)
     .limit(1)
     .get();
   if (!existedStudent.empty) {
@@ -97,10 +141,10 @@ async function main() {
     console.log(`[skip] students/${studentId} đã có`);
   } else {
     const ref = await db.collection("students").add({
-      orgId: ORG_ID,
+      orgId,
       name: "Học Viên Demo",
       parentName: "PH Demo",
-      phoneNumber: "0900000001",
+      phoneNumber: cfg.studentPhone,
       email: "",
       guitarLevel: "Cơ bản (Đệm hát)",
       joinDate: now().slice(0, 10),
@@ -111,23 +155,21 @@ async function main() {
     console.log(`[create] students/${studentId} (HV Demo)`);
   }
 
-  // Link HV user + PH user tới hồ sơ.
   await db.collection("users").doc(ids.student.uid).set({ linkedStudentIds: [studentId] }, { merge: true });
   await db.collection("users").doc(ids.parent.uid).set({ linkedStudentIds: [studentId] }, { merge: true });
   console.log(`[link] student+parent -> ${studentId}`);
 
-  // Hồ sơ GV demo.
-  const tSnap = await db.collection("teachers").where("orgId", "==", ORG_ID).where("userId", "==", ids.teacher.uid).limit(1).get();
+  const tSnap = await db.collection("teachers").where("orgId", "==", orgId).where("userId", "==", ids.teacher.uid).limit(1).get();
   if (tSnap.empty) {
     await db.collection("teachers").add({
-      orgId: ORG_ID,
+      orgId,
       userId: ids.teacher.uid,
       name: "Thầy Demo Guitar",
-      phone: "0900000002",
-      email: "teacher.test@maycenter.local",
+      phone: cfg.teacherPhone,
+      email: cfg.teacherEmail,
       specialties: ["Đệm hát"],
       contract: { type: "parttime", from: now().slice(0, 10), to: "", hourlyRate: 200000 },
-      availability: [{ dayOfWeek: "Thứ 2", from: "18:00", to: "21:00" }],
+      availability: [{ dayOfWeek: cfg.scheduleDay, from: cfg.scheduleTime.split("-")[0].trim(), to: cfg.scheduleTime.split("-")[1].trim() }],
       active: true,
       createdAt: now(),
       updatedAt: now(),
@@ -137,28 +179,27 @@ async function main() {
     console.log(`[skip] teachers/${tSnap.docs[0].id} đã có`);
   }
 
-  // 1 lớp demo do GV dạy, HV đã trong lớp.
   const cSnap = await db
     .collection("classes")
-    .where("orgId", "==", ORG_ID)
-    .where("name", "==", "Lớp Demo Guitar")
+    .where("orgId", "==", orgId)
+    .where("name", "==", cfg.className)
     .limit(1)
     .get();
   if (cSnap.empty) {
     const ref = await db.collection("classes").add({
-      orgId: ORG_ID,
-      name: "Lớp Demo Guitar",
+      orgId,
+      name: cfg.className,
       teacherId: ids.teacher.uid,
       teacherName: "Thầy Demo Guitar",
       studentIds: [studentId],
       maxStudents: 12,
-      schedule: { dayOfWeek: "Thứ 2", time: "18:00 - 19:30" },
-      tuitionRate: 800000,
+      schedule: { dayOfWeek: cfg.scheduleDay, time: cfg.scheduleTime },
+      tuitionRate: cfg.tuition,
       active: true,
       createdAt: now(),
       updatedAt: now(),
     });
-    console.log(`[create] classes/${ref.id} (Lớp Demo Guitar)`);
+    console.log(`[create] classes/${ref.id} (${cfg.className})`);
   } else {
     const d = cSnap.docs[0];
     const idsNow = d.data().studentIds || [];
