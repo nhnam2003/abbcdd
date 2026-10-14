@@ -23,6 +23,7 @@ Máy chạy app (local): `http://localhost:3000`. Khi đã deploy Vercel thì d�
 | Học phí & Hóa đơn | `/dashboard/billing` | Chủ, quản trị, GV, HV |
 | Thông báo | `/dashboard/notifications` | Chủ, quản trị, GV, HV |
 | Báo nghỉ | `/dashboard/notices` | Chủ, quản trị, GV |
+| Học viên của tôi | `/dashboard/my-students` | Chủ, quản trị, GV |
 | Hồ sơ + đổi MK + bật/tắt nhắc | `/dashboard/profile` | Chủ, quản trị, GV, HV |
 | Cổng phụ huynh/HV | `/portal` | Phụ huynh, HV |
 | Thiết lập quán lần đầu | `/onboarding` | Chủ quán (tự mở sau login) |
@@ -80,7 +81,8 @@ Supabase Dashboard `supabase.com/dashboard` (kho ảnh), Vercel (URL public).
 | Tìm HV (tên không dấu/SĐT), lọc trình độ | Chủ, quản trị | Học viên (20/trang) |
 | Thêm ảnh HV | Chủ, quản trị | Học viên → sửa → chọn ảnh đại diện |
 | Khóa/mở tài khoản, gán liên kết con cho PH | Chủ, quản trị | Thành viên |
-| Xin nghỉ cho con | Phụ huynh | Portal → form Xin nghỉ (GV duyệt → tự tính có phép) |
+| Xin nghỉ cho con | Phụ huynh (HV người lớn được GV cấp quyền thì tự xin) | Portal → form Xin nghỉ (GV duyệt → tự tính có phép) |
+| Cấp quyền tự quản phí cho HV người lớn | GV (lớp mình dạy), chủ/quản trị | Học viên của tôi → Cấp quyền tự quản |
 | Chấm công, duyệt lương/ứng lương GV | Chủ, quản trị | Lương GV |
 | Bán/gia hạn gói buổi | Chủ, quản trị | Học viên → icon vé |
 | Chuyển lớp / bảo lưu | Chủ, quản trị | Học viên → icon chuyển |
