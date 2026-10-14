@@ -9,6 +9,7 @@ import {
   Calendar,
   BookOpen,
   Users,
+  UserCheck,
   CheckSquare,
   CreditCard,
   LogOut,
@@ -111,6 +112,12 @@ const menuItems = [
     name: "Báo nghỉ",
     path: "/dashboard/notices",
     icon: Megaphone,
+    roles: ["owner", "admin", "teacher"],
+  },
+  {
+    name: "Học viên của tôi",
+    path: "/dashboard/my-students",
+    icon: UserCheck,
     roles: ["owner", "admin", "teacher"],
   },
 ];

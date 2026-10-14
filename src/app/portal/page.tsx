@@ -35,6 +35,7 @@ interface PortalData {
   materials: { id: string; title: string; url: string }[];
   leaves: { id: string; studentId: string; dateFrom: string; dateTo: string; reason: string; status: string }[];
   notices: PortalNotice[];
+  canSelfPay?: boolean;
 }
 
 // Portal phụ huynh/HV (F2-01): lịch, điểm danh + nhận xét, nợ phí, xin nghỉ, tài liệu.
@@ -223,7 +224,8 @@ export default function PortalPage() {
 
           <Card className="p-5">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Xin nghỉ</p>
-            <form className="grid grid-cols-2 gap-3" onSubmit={handleLeave}>
+            {(user.role === "parent" || data?.canSelfPay) ? (
+              <form className="grid grid-cols-2 gap-3" onSubmit={handleLeave}>
               <DatePicker label="Từ ngày" value={leaveForm.dateFrom} onChange={(v) => setLeaveForm({ ...leaveForm, dateFrom: v })} required />
               <DatePicker label="Đến ngày" value={leaveForm.dateTo} onChange={(v) => setLeaveForm({ ...leaveForm, dateTo: v })} required min={leaveForm.dateFrom || undefined} />
               <div className="col-span-2">
@@ -233,6 +235,9 @@ export default function PortalPage() {
                 <Button type="submit">Gửi đơn</Button>
               </div>
             </form>
+            ) : (
+              <p className="text-xs text-neutral-400">Tài khoản học viên chưa được cấp quyền xin nghỉ. Nhờ giáo viên bật ở mục Học viên của tôi.</p>
+            )}
             <div className="mt-3 space-y-2 text-xs">
               {childLeaves.map((l) => (
                 <div key={l.id} className="flex items-center justify-between rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-950">

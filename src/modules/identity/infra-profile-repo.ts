@@ -23,6 +23,7 @@ export class FirestoreUserProfileRepository implements IUserProfileRepository {
         role: normalizeRole(data.role),
         orgId: data.orgId as string | undefined,
         linkedStudentIds: data.linkedStudentIds as string[] | undefined,
+        canSelfPay: (data.canSelfPay as boolean) ?? false,
         phoneNumber: data.phoneNumber as string | undefined,
         createdAt: data.createdAt as string | undefined,
       };

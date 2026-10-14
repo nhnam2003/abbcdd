@@ -10,6 +10,8 @@ export interface UserProfile {
   role: UserRole;
   orgId?: string;
   linkedStudentIds?: string[];
+  // HV người lớn do GV cấp quyền: tự đóng phí/nộp bill/xin nghỉ như PH.
+  canSelfPay?: boolean;
   phoneNumber?: string;
   createdAt?: string;
 }
@@ -41,6 +43,14 @@ export function canManageOrg(role: UserRole): boolean {
 
 export function isSuperadmin(role: UserRole): boolean {
   return role === "superadmin";
+}
+
+// HV người lớn được GV cấp quyền thì hành xử như PH ở portal
+// (tự xem bill, nộp biên lai, xin nghỉ cho chính mình).
+export function canActAsParent(user: Pick<UserProfile, "role" | "canSelfPay"> | null): boolean {
+  if (!user) return false;
+  if (user.role === "parent") return true;
+  return user.role === "student" && user.canSelfPay === true;
 }
 
 export interface OrgProfile {

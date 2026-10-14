@@ -68,15 +68,22 @@ export async function GET(req: NextRequest) {
     .filter((v) => classIds.has(v.classId));
   const orgSnap = await db.collection("organizations").doc(orgId).get();
   const org = orgSnap.exists ? { id: orgSnap.id, ...orgSnap.data() } : null;
+  // HV người lớn do GV cấp quyền thì dùng portal như PH.
+  const meDoc = await db.collection("users").doc(ctx.caller.uid).get();
+  const canSelfPay = ctx.caller.role === "parent" || (meDoc.data()?.canSelfPay as boolean) === true;
 
-  return NextResponse.json({ org, students, classes: myClasses, invoices, sheets, materials, leaves, notices });
+  return NextResponse.json({ org, students, classes: myClasses, invoices, sheets, materials, leaves, notices, canSelfPay });
 }
 
 export async function POST(req: NextRequest) {
   const ctx = await portalContext(req);
   if ("error" in ctx) return ctx.error;
   const { orgId, studentIds, caller } = ctx;
-  if (caller.role !== "parent") return deny("Chỉ phụ huynh gửi đơn nghỉ.");
+  // PH luôn được; HV cần cờ canSelfPay do GV cấp.
+  if (caller.role !== "parent") {
+    const me = await ctx.db.collection("users").doc(caller.uid).get();
+    if ((me.data()?.canSelfPay as boolean) !== true) return deny("Chỉ phụ huynh gửi đơn nghỉ.");
+  }
   const body = (await req.json().catch(() => null)) as {
     studentId?: string; classId?: string; dateFrom?: string; dateTo?: string; reason?: string;
   } | null;

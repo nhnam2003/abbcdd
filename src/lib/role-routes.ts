@@ -23,6 +23,7 @@ export function rolesForPath(path: string, role?: UserRole): AllowedRoles {
   if (path.startsWith("/dashboard/schedule")) return ALL_DASHBOARD;
   if (path.startsWith("/dashboard/profile")) return ALL_DASHBOARD;
   if (path.startsWith("/dashboard/notifications")) return ALL_DASHBOARD;
+  if (path.startsWith("/dashboard/my-students")) return ["owner", "admin", "teacher"];
   if (path.startsWith("/dashboard/notices")) return ["owner", "admin", "teacher"];
   // /dashboard (overview) + fallback: mọi role đã login (trừ superadmin — có khu riêng).
   return ALL_DASHBOARD;

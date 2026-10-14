@@ -3,6 +3,7 @@ import {
   normalizeRole,
   hasRole,
   requireRole,
+  canActAsParent,
   canManageOrg,
   canTakeAttendance,
   toVietnameseAuthError,
@@ -34,6 +35,16 @@ describe("role helpers", () => {
     expect(canManageOrg("teacher")).toBe(false);
     expect(canTakeAttendance("teacher")).toBe(true);
     expect(canTakeAttendance("student")).toBe(false);
+  });
+});
+
+describe("canActAsParent", () => {
+  it("PH luôn được; HV thường không; HV có cờ thì được", () => {
+    expect(canActAsParent({ role: "parent" })).toBe(true);
+    expect(canActAsParent({ role: "student" })).toBe(false);
+    expect(canActAsParent({ role: "student", canSelfPay: true })).toBe(true);
+    expect(canActAsParent({ role: "teacher", canSelfPay: true })).toBe(false);
+    expect(canActAsParent(null)).toBe(false);
   });
 });
 
