@@ -53,7 +53,8 @@ Supabase Dashboard `supabase.com/dashboard` (kho ảnh), Vercel (URL public).
 
 ## 4. Học phí: GV tạo bill, phụ huynh chuyển khoản + nộp biên lai, GV duyệt
 
-1. **GV tạo bill**: Học phí → **Tạo hóa đơn học phí**, chọn HV + lớp mình dạy + tháng + số tiền → bill ở trạng thái Chưa đóng.
+1. **GV tạo bill**: Học phí → **Tạo hóa đơn học phí**, chọn HV + lớp mình dạy + tháng + số tiền → bill ở trạng thái Chưa đóng. Tháng đầu tiên của HV làm tay bước này.
+2. **Các tháng sau máy tự soạn**: sang tháng mới, lần đầu chủ/quản trị mở app, hệ tự tạo bill pending cho lớp đang hoạt động (bỏ HV gói buổi + bảo lưu) → Học phí hiện banner **bill chờ chủ duyệt** → chủ kiểm tra bấm **Duyệt** thì phụ huynh mới thấy để đóng. GV không duyệt thay.
 2. **Phụ huynh đóng**: vào `/portal` → mục Hóa đơn → bấm **QR chuyển khoản** (quét app ngân hàng, nội dung đã điền sẵn) → chuyển xong bấm **Nộp biên lai**, chọn ảnh chụp màn hình giao dịch.
 3. **GV kiểm tra**: Học phí → cột **Biên lai** bấm **Xem ảnh** đối chiếu tiền về → **Duyệt bill** (hóa đơn sang Đã đóng, PH nhận báo) hoặc **Từ chối** (PH nộp lại ảnh rõ hơn).
 4. Trạng thái ở portal: Chưa đóng → Chờ GV duyệt → Đã đóng; Bị từ chối thì nộp lại. Đang chờ duyệt không nộp đè được.
