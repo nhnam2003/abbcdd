@@ -6,6 +6,10 @@ import {
   applyProofSubmit,
   canReviewProof,
   canSubmitProof,
+  invoiceKey,
+  isEffective,
+  monthLabel,
+  planAutoBills,
   type Invoice,
 } from "./domain";
 
@@ -61,5 +65,39 @@ describe("applyProofReview", () => {
   });
   it("không có biên lai chờ thì lỗi", () => {
     expect(() => applyProofReview(inv(), true, "2026-10-13T01:00:00")).toThrow("chờ duyệt");
+  });
+});
+
+describe("planAutoBills", () => {
+  const classes = [
+    { id: "c1", name: "Guitar T2", studentIds: ["s1", "s2", "s3"], tuitionRate: 800000, active: true },
+    { id: "c2", name: "Lớp nghỉ", studentIds: ["s1"], tuitionRate: 500000, active: false },
+  ];
+  const names = new Map([["s1", "An"], ["s2", "Bình"]]);
+  it("bỏ lớp nghỉ, gói buổi, bảo lưu, trùng", () => {
+    const existing = new Set([invoiceKey("s1", "c1", "2026-11")]);
+    const r = planAutoBills(
+      classes,
+      (id) => names.get(id) ?? null,
+      "2026-11",
+      existing,
+      (sid) => sid === "s2", // s2 gói buổi
+      (sid) => sid === "s3" // s3 bảo lưu
+    );
+    expect(r.picks).toHaveLength(0);
+    expect(r.skippedDup).toBe(1);
+    expect(r.skippedPackaged).toBe(1);
+    expect(r.skippedHeld).toBe(1);
+  });
+  it("tạo đủ bill + tên fallback", () => {
+    const r = planAutoBills(classes.slice(0, 1), () => null, "2026-11", new Set(), () => false, () => false);
+    expect(r.picks).toHaveLength(3);
+    expect(r.picks[0].studentName).toBe("Học viên");
+    expect(r.picks[0].amount).toBe(800000);
+  });
+  it("monthLabel + isEffective", () => {
+    expect(monthLabel("2026-11")).toBe("11/2026");
+    expect(isEffective(inv({}))).toBe(true);
+    expect(isEffective(inv({ ownerChecked: false }))).toBe(false);
   });
 });

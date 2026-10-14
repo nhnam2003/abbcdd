@@ -24,7 +24,7 @@ function ProfileInner() {
     (async () => {
       try {
         const p = await getPrefsRepo().get(user.uid);
-        if (p) setPrefs({ ...DEFAULT_PREFS, overdueFee: p.overdueFee, classTomorrow: p.classTomorrow, teacherLeave: p.teacherLeave, paymentProof: p.paymentProof ?? true });
+        if (p) setPrefs({ ...DEFAULT_PREFS, overdueFee: p.overdueFee, classTomorrow: p.classTomorrow, teacherLeave: p.teacherLeave, paymentProof: p.paymentProof ?? true, autoBill: p.autoBill ?? true });
       } catch {}
       setPrefsLoaded(true);
     })();
@@ -109,6 +109,7 @@ function ProfileInner() {
               ["classTomorrow", "Nhắc lịch ngày mai", "Tối hôm trước có lớp"],
               ["teacherLeave", "Báo nghỉ + lịch bù", "GV báo nghỉ lớp của con"],
               ["paymentProof", "Biên lai chuyển khoản", "Nộp bill và kết quả duyệt"],
+              ["autoBill", "Bill tháng máy soạn", "Báo khi có bill tháng chờ duyệt"],
             ] as const
           ).map(([key, label, desc]) => (
             <label key={key} className="flex items-center justify-between gap-3 text-sm">

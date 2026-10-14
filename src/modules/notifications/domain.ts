@@ -3,9 +3,9 @@
 // Kênh gửi trừu tượng ở ports.ts (IChannel) — hiện chạy kênh in-app, sau gắn
 // push PWA / Zalo / SMS mà không đập lại planners.
 
-export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave" | "payment_proof";
+export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave" | "payment_proof" | "auto_bill";
 
-export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave", "payment_proof"];
+export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave", "payment_proof", "auto_bill"];
 
 export interface Notification {
   id: string;
@@ -33,14 +33,16 @@ export interface NotifyPrefs {
   classTomorrow: boolean;
   teacherLeave: boolean;
   paymentProof: boolean;
+  autoBill: boolean;
   updatedAt?: string;
 }
 
-export const DEFAULT_PREFS: Pick<NotifyPrefs, "overdueFee" | "classTomorrow" | "teacherLeave" | "paymentProof"> = {
+export const DEFAULT_PREFS: Pick<NotifyPrefs, "overdueFee" | "classTomorrow" | "teacherLeave" | "paymentProof" | "autoBill"> = {
   overdueFee: true,
   classTomorrow: true,
   teacherLeave: true,
   paymentProof: true,
+  autoBill: true,
 };
 
 // GV báo nghỉ 1 buổi (lưu để tra cứu + sweep fan-out cho PH).
@@ -103,7 +105,8 @@ export function prefOf(prefs: NotifyPrefs | null, type: NotificationType): boole
   if (type === "overdue_fee") return prefs.overdueFee;
   if (type === "class_tomorrow") return prefs.classTomorrow;
   if (type === "teacher_leave") return prefs.teacherLeave;
-  return prefs.paymentProof ?? true;
+  if (type === "payment_proof") return prefs.paymentProof ?? true;
+  return prefs.autoBill ?? true;
 }
 
 function fmtVND(n: number): string {
@@ -160,4 +163,16 @@ export function proofReviewedBody(month: string, amount: number, approved: boole
     return `Hóa đơn tháng ${month} (${new Intl.NumberFormat("vi-VN").format(amount)}đ) đã được xác nhận. Cảm ơn bạn.`;
   }
   return `Biên lai tháng ${month} chưa khớp. Vui lòng kiểm tra và nộp lại ảnh rõ hơn.`;
+}
+
+// F2-02+: bill tháng máy soạn xong, chờ chủ quán check duyệt.
+export function autoBillTitle(month: string): string {
+  return `Bill tháng ${month} chờ duyệt`;
+}
+
+export function autoBillBody(count: number): string {
+  return (
+    `Máy đã soạn ${count} hóa đơn tháng mới (bỏ gói buổi + bảo lưu). ` +
+    `Chủ quán kiểm tra xong bấm Duyệt thì phụ huynh mới thấy để đóng.`
+  );
 }

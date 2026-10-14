@@ -30,7 +30,7 @@ interface PortalData {
   org: { name: string; logoUrl?: string; bankBin?: string; accountNumber?: string; accountName?: string } | null;
   students: { id: string; name: string; guitarLevel?: string }[];
   classes: { id: string; name: string; schedule?: { dayOfWeek: string; time: string }; teacherName?: string }[];
-  invoices: { id: string; studentId: string; month: string; monthKey: string; amount: number; status: string; proofStatus?: string; proofUrl?: string }[];
+  invoices: { id: string; studentId: string; month: string; monthKey: string; amount: number; status: string; proofStatus?: string; proofUrl?: string; ownerChecked?: boolean }[];
   sheets: { id: string; classId: string; date: string; records: { studentId: string; studentName: string; status: string; note: string }[] }[];
   materials: { id: string; title: string; url: string }[];
   leaves: { id: string; studentId: string; dateFrom: string; dateTo: string; reason: string; status: string }[];
@@ -105,7 +105,7 @@ export default function PortalPage() {
   const fmt = (n: number) =>
     new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(n);
 
-  const childInvoices = (data?.invoices ?? []).filter((i) => i.studentId === childId);
+  const childInvoices = (data?.invoices ?? []).filter((i) => i.studentId === childId && i.ownerChecked !== false);
   const debt = childInvoices.filter((i) => i.status === "pending").reduce((s, i) => s + i.amount, 0);
   const childLeaves = (data?.leaves ?? []).filter((l) => l.studentId === childId);
   const statusLabel: Record<string, string> = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };

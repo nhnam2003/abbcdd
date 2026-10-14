@@ -50,8 +50,9 @@ export async function GET(req: NextRequest) {
       return hit;
     });
   const invoices = invoiceSnap.docs
-    .map((d) => ({ id: d.id, ...d.data() }) as { id: string; studentId: string })
-    .filter((v) => studentSet.has(v.studentId));
+    .map((d) => ({ id: d.id, ...d.data() }) as { id: string; studentId: string; ownerChecked?: boolean })
+    // Bill máy soạn chưa qua chủ duyệt thì ẩn với PH (F2-02+).
+    .filter((v) => studentSet.has(v.studentId) && v.ownerChecked !== false);
   const sheets: unknown[] = [];
   for (const cid of classIds) {
     const ss = await db.collection("attendance_sheets").where("classId", "==", cid).get();

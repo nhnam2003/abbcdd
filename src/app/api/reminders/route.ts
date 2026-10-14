@@ -111,9 +111,10 @@ export async function POST(req: NextRequest) {
     if (!snap.exists) return bad("Hóa đơn không tồn tại.");
     const inv = snap.data() as {
       orgId: string; studentId: string; studentName: string; month: string; amount: number;
-      status: string; classId: string; proofStatus?: string; proofSubmittedAt?: string;
+      status: string; classId: string; proofStatus?: string; proofSubmittedAt?: string; ownerChecked?: boolean;
     };
     if (inv.orgId !== orgId) return deny();
+    if (inv.ownerChecked === false) return bad("Bill tháng này chủ quán chưa duyệt, chưa thu được.");
     if (inv.status !== "pending" || (inv.proofStatus ?? "none") !== "submitted") {
       return bad("Không có biên lai nào đang chờ duyệt.");
     }
@@ -216,6 +217,7 @@ export async function POST(req: NextRequest) {
         teacherId: v.teacherId as string,
         teacherName: v.teacherName as string,
         studentIds: (v.studentIds as string[]) ?? [],
+        tuitionRate: (v.tuitionRate as number) ?? 0,
       };
     });
 
@@ -240,6 +242,10 @@ export async function POST(req: NextRequest) {
       }
       await Promise.all(notices.map((n) => db.collection("class_notices").doc(n.id).update({ fannedOut: true })));
     }
+
+    // Bill tháng máy soạn (F2-02+): 1 lần/tháng/org, chờ chủ duyệt mới hiệu lực.
+    const monthKey = today.slice(0, 7);
+    const auto = await autoMonthlyBills(db, orgId, monthKey, today, now, dryRun, classes);
     return NextResponse.json({
       today,
       tomorrow: tomorrow.iso,
@@ -247,8 +253,115 @@ export async function POST(req: NextRequest) {
       created: dryRun ? 0 : created,
       skipped: dryRun ? drafts.length : drafts.length - created,
       noticesFannedOut: dryRun ? 0 : notices.length,
+      autoBilled: auto.created,
+      autoSkipped: auto.skipped,
     });
   }
 
   return bad("Thiếu action (sweep | notice).");
+}
+
+// Tháng đầu GV tạo tay; các tháng sau máy soạn pending + ownerChecked=false,
+// chủ quán duyệt thì portal mới hiện. Idempotent: cờ autoInvoiceMonth/org +
+// check trùng (studentId, classId, monthKey).
+async function autoMonthlyBills(
+  db: FirebaseFirestore.Firestore,
+  orgId: string,
+  monthKey: string,
+  today: string,
+  now: string,
+  dryRun: boolean,
+  classes: { id: string; name: string; studentIds: string[]; teacherId: string; teacherName: string; tuitionRate: number }[]
+): Promise<{ created: number; skipped: number }> {
+  const { planAutoBills, monthLabel, invoiceKey } = await import("@/modules/billing/domain");
+  const { packageStatus, packageCovers } = await import("@/modules/packages/domain");
+  const { holdCoversMonth } = await import("@/modules/enrollments/domain");
+  const { autoBillBody, autoBillTitle, dedupKey } = await import("@/modules/notifications/domain");
+
+  const orgRef = db.collection("organizations").doc(orgId);
+  const orgSnap = await orgRef.get();
+  if ((orgSnap.data()?.autoInvoiceMonth as string) === monthKey) {
+    return { created: 0, skipped: 0 };
+  }
+  const [studentSnap, pkgSnap, enrSnap, invSnap, prefsSnap, staffSnap] = await Promise.all([
+    db.collection("students").where("orgId", "==", orgId).get(),
+    db.collection("packages").where("orgId", "==", orgId).get(),
+    db.collection("enrollments").where("orgId", "==", orgId).where("status", "==", "on-hold").get(),
+    db.collection("invoices").where("orgId", "==", orgId).where("monthKey", "==", monthKey).get(),
+    db.collection("notification_prefs").where("orgId", "==", orgId).get(),
+    db.collection("users").where("orgId", "==", orgId).where("role", "in", ["owner", "admin"]).get(),
+  ]);
+
+  const names = new Map(studentSnap.docs.map((d) => [d.id, (d.data().name as string) ?? "Học viên"]));
+  const existing = new Set(
+    invSnap.docs.map((d) => invoiceKey(d.data().studentId as string, d.data().classId as string, monthKey))
+  );
+  const pkgs = pkgSnap.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as {
+    id: string; studentId: string; studentName: string; classId?: string; totalSessions: number; usedSessions: number;
+    price: number; startDate: string; expiryDate: string;
+  });
+  const holds = enrSnap.docs.map((d) => d.data() as { studentId: string; classId: string; from: string; to?: string });
+
+  const { picks, skippedPackaged, skippedHeld, skippedDup } = planAutoBills(
+    classes.map((c) => ({ id: c.id, name: c.name, studentIds: c.studentIds, tuitionRate: c.tuitionRate, active: true })),
+    (id) => names.get(id) ?? null,
+    monthKey,
+    existing,
+    (sid, cid) => pkgs.some((p) => p.studentId === sid && packageStatus(p, today) === "active" && packageCovers(p, cid, today)),
+    (sid, cid) => holds.some((h) => h.studentId === sid && h.classId === cid && holdCoversMonth(h.from, h.to, monthKey))
+  );
+
+  let created = 0;
+  if (!dryRun) {
+    for (const p of picks) {
+      const dup = await db
+        .collection("invoices")
+        .where("orgId", "==", orgId)
+        .where("studentId", "==", p.studentId)
+        .where("classId", "==", p.classId)
+        .where("monthKey", "==", monthKey)
+        .limit(1)
+        .get();
+      if (!dup.empty) continue;
+      await db.collection("invoices").add({
+        orgId,
+        studentId: p.studentId,
+        studentName: p.studentName,
+        classId: p.classId,
+        className: p.className,
+        month: monthLabel(monthKey),
+        monthKey,
+        amount: p.amount,
+        status: "pending",
+        ownerChecked: false,
+        createdByUid: "auto-sweep",
+        createdAt: now,
+      });
+      created++;
+    }
+    await orgRef.update({ autoInvoiceMonth: monthKey });
+    if (created > 0) {
+      const off = new Set(
+        prefsSnap.docs.filter((d) => (d.data().autoBill as boolean) === false).map((d) => d.id)
+      );
+      for (const m of staffSnap.docs) {
+        if (off.has(m.id)) continue;
+        const key = dedupKey("auto_bill", monthKey, m.id);
+        const dup = await db.collection("notifications").where("dedupKey", "==", key).limit(1).get();
+        if (!dup.empty) continue;
+        await db.collection("notifications").add({
+          orgId,
+          uid: m.id,
+          type: "auto_bill",
+          title: autoBillTitle(monthLabel(monthKey)),
+          body: autoBillBody(created),
+          link: "/dashboard/billing",
+          dedupKey: key,
+          read: false,
+          createdAt: now,
+        });
+      }
+    }
+  }
+  return { created: dryRun ? picks.length : created, skipped: skippedPackaged + skippedHeld + skippedDup };
 }

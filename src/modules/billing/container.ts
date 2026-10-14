@@ -36,6 +36,7 @@ function fromDoc(id: string, data: Record<string, unknown>): Invoice {
     status: data.status as InvoiceStatus, paidAt: data.paidAt as string | undefined,
     createdAt: data.createdAt as string | undefined,
     createdByUid: data.createdByUid as string | undefined,
+    ownerChecked: data.ownerChecked as boolean | undefined,
     proofUrl: data.proofUrl as string | undefined,
     proofStatus: data.proofStatus as Invoice["proofStatus"],
     proofSubmittedAt: data.proofSubmittedAt as string | undefined,

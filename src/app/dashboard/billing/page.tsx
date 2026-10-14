@@ -328,6 +328,23 @@ export default function BillingPage() {
   const totalPaid = invoices.filter(inv => inv.status === "paid").reduce((sum, inv) => sum + inv.amount, 0);
   const totalPending = invoices.filter(inv => inv.status === "pending").reduce((sum, inv) => sum + inv.amount, 0);
 
+  // F2-02+: bill máy soạn chờ chủ duyệt mới hiệu lực (GV không duyệt thay).
+  const unchecked = invoices.filter((inv) => inv.ownerChecked === false);
+  const [confirming, setConfirming] = useState(false);
+  const handleConfirmMonth = async () => {
+    if (unchecked.length === 0) return;
+    setConfirming(true);
+    try {
+      await Promise.all(unchecked.map((inv) => BillingService.updateInvoice(inv.id, { ownerChecked: true })));
+      setInvoices((prev) => prev.map((inv) => (inv.ownerChecked === false ? { ...inv, ownerChecked: true } : inv)));
+      toast.success(`Đã duyệt ${unchecked.length} bill tháng. Phụ huynh thấy để đóng.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không duyệt được.");
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   const filteredInvoices = invoices.filter(inv => {
     if (filterStatus === "all") return true;
     return inv.status === filterStatus;
@@ -379,6 +396,20 @@ export default function BillingPage() {
         </Card>
       </div>
 
+      {isAdmin && unchecked.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/30">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold">Có {unchecked.length} bill tháng {unchecked[0].month} máy soạn chờ chủ duyệt</p>
+              <p className="mt-1 text-[11px] text-neutral-500">Duyệt thì phụ huynh mới thấy để đóng. GV không duyệt thay.</p>
+            </div>
+            <Button size="sm" onClick={handleConfirmMonth} disabled={confirming}>
+              {confirming ? "Đang duyệt..." : `Duyệt ${unchecked.length} bill`}
+            </Button>
+          </div>
+        </Card>
+      )}
+
       <div className="flex gap-6 border-b border-neutral-200/50 dark:border-neutral-800/50">
         {(["all", "paid", "pending"] as const).map((status) => (
           <button
@@ -423,9 +454,14 @@ export default function BillingPage() {
                   {formatCurrency(inv.amount)}
                 </TableCell>
                 <TableCell className="text-center">
-                  <Badge variant={inv.status === "paid" ? "emerald" : "rose"}>
-                    {inv.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}
-                  </Badge>
+                  <div className="flex flex-col items-center gap-1">
+                    <Badge variant={inv.status === "paid" ? "emerald" : "rose"}>
+                      {inv.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}
+                    </Badge>
+                    {inv.ownerChecked === false && (
+                      <Badge variant="neutral">Chờ chủ duyệt</Badge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="text-center">
                   {(inv.proofStatus ?? "none") === "none" ? (

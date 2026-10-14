@@ -119,7 +119,7 @@ service cloud.firestore {
     }
 
     function isValidInvoice(data) {
-      return hasOnlyAllowedFields(['orgId', 'studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt', 'createdByUid', 'proofUrl', 'proofStatus', 'proofSubmittedAt'])
+      return hasOnlyAllowedFields(['orgId', 'studentId', 'studentName', 'classId', 'className', 'month', 'monthKey', 'amount', 'discount', 'paymentMethod', 'status', 'paidAt', 'createdAt', 'serverCreatedAt', 'createdByUid', 'ownerChecked', 'proofUrl', 'proofStatus', 'proofSubmittedAt'])
         && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 100
         && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 100
@@ -128,7 +128,8 @@ service cloud.firestore {
         && data.amount is number && data.amount >= 0 && data.amount <= 100000000
         && data.status in ['paid', 'pending']
         && (!('proofUrl' in data) || data.proofUrl == '' || isValidUrl(data.proofUrl))
-        && (!('proofStatus' in data) || data.proofStatus in ['none', 'submitted', 'approved', 'rejected']);
+        && (!('proofStatus' in data) || data.proofStatus in ['none', 'submitted', 'approved', 'rejected'])
+        && (!('ownerChecked' in data) || data.ownerChecked is bool);
     }
 
     function isValidSheet(data) {
@@ -144,7 +145,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields(['orgId', 'uid', 'type', 'title', 'body', 'link', 'dedupKey', 'read', 'createdAt'])
         && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 100
-        && data.type in ['overdue_fee', 'class_tomorrow', 'teacher_leave', 'payment_proof']
+        && data.type in ['overdue_fee', 'class_tomorrow', 'teacher_leave', 'payment_proof', 'auto_bill']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
         && data.dedupKey is string && data.dedupKey.size() >= 1 && data.dedupKey.size() <= 200
@@ -152,10 +153,11 @@ service cloud.firestore {
     }
 
     function isValidPrefs(data) {
-      return hasOnlyAllowedFields(['uid', 'orgId', 'overdueFee', 'classTomorrow', 'teacherLeave', 'paymentProof', 'updatedAt'])
+      return hasOnlyAllowedFields(['uid', 'orgId', 'overdueFee', 'classTomorrow', 'teacherLeave', 'paymentProof', 'autoBill', 'updatedAt'])
         && data.uid is string && data.orgId is string
         && data.overdueFee is bool && data.classTomorrow is bool && data.teacherLeave is bool
-        && (!('paymentProof' in data) || data.paymentProof is bool);
+        && (!('paymentProof' in data) || data.paymentProof is bool)
+        && (!('autoBill' in data) || data.autoBill is bool);
     }
 
     function isValidNotice(data) {

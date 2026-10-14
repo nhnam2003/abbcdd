@@ -63,7 +63,7 @@ describe("planOverdueNotifications", () => {
   });
   it("tắt prefs thì không nhắc", () => {
     const drafts = planOverdueNotifications(invoices, recipients, () => ({
-      uid: "ph1", orgId: "org1", overdueFee: false, classTomorrow: true, teacherLeave: true, paymentProof: true,
+      uid: "ph1", orgId: "org1", overdueFee: false, classTomorrow: true, teacherLeave: true, paymentProof: true, autoBill: true,
     }), "2026-10-13");
     expect(drafts).toHaveLength(0);
   });

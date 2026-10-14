@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   class_tomorrow: "Nhắc lịch",
   teacher_leave: "Báo nghỉ",
   payment_proof: "Biên lai",
+  auto_bill: "Bill tháng",
 };
 
 export default function NotificationsPage() {
