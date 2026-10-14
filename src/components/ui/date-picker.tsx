@@ -31,14 +31,16 @@ export default function DatePicker({ label, value, onChange, required, disabled,
   const now = new Date();
   const [viewY, setViewY] = useState(init?.y ?? now.getFullYear());
   const [viewM, setViewM] = useState((init?.m ?? now.getMonth() + 1) - 1);
-
-  useEffect(() => {
+  // Đồng bộ khung tháng khi value đổi từ ngoài (pattern adjust-state-during-render).
+  const [synced, setSynced] = useState(value);
+  if (value !== synced) {
+    setSynced(value);
     const p = parseISODate(value);
     if (p) {
       setViewY(p.y);
       setViewM(p.m - 1);
     }
-  }, [value]);
+  }
 
   useEffect(() => {
     if (!open) return;

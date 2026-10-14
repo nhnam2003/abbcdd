@@ -24,14 +24,16 @@ export default function TimePicker({ label, value, onChange, required, disabled 
   const parsed = parseTime(value) ?? { h: 18, m: 0 };
   const [h, setH] = useState(parsed.h);
   const [m, setM] = useState(parsed.m);
-
-  useEffect(() => {
+  // Đồng bộ khi value đổi từ ngoài (pattern adjust-state-during-render).
+  const [synced, setSynced] = useState(value);
+  if (value !== synced) {
+    setSynced(value);
     const p = parseTime(value);
     if (p) {
       setH(p.h);
       setM(p.m);
     }
-  }, [value]);
+  }
 
   useEffect(() => {
     if (!open) return;

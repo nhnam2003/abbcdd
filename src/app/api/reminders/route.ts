@@ -14,7 +14,6 @@ import {
   dedupKey,
   proofReviewedBody,
   proofReviewedTitle,
-  toISODate,
   vnDayName,
   type ClassNotice,
 } from "@/modules/notifications/domain";

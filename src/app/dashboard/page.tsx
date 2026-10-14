@@ -19,9 +19,11 @@ import Link from "next/link";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
 import Loading from "@/components/ui/loading";
+import { useToast } from "@/components/ui/toast";
 
 export default function DashboardHome() {
   const { user } = useAuth();
+  const toast = useToast();
   const [classes, setClasses] = useState<GuitarClass[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -38,14 +40,14 @@ export default function DashboardHome() {
         setClasses(classesData);
         setStudents(studentsData);
         setInvoices(invoicesData);
-      } catch (error) {
-        console.error("Lỗi tải dữ liệu dashboard:", error);
+      } catch {
+        toast.error("Không tải được tổng quan. Kiểm tra mạng rồi thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadData();
-  }, []);
+  }, [toast]);
 
   const totalClasses = classes.filter((c) => c.active).length;
   const totalStudents = students.length;

@@ -15,7 +15,7 @@ function isCloudEnabled(): boolean {
 // Kênh in-app: bản ghi đã lưu chính là thông báo (chuông + trang list đọc từ repo).
 class InAppChannel implements IChannel {
   readonly id = "inapp";
-  async send(_saved: Notification): Promise<void> {
+  async send(): Promise<void> {
     // Không việc thêm — đã persist ở bước createIdempotent.
   }
 }

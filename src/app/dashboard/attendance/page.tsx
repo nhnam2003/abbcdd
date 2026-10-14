@@ -80,14 +80,14 @@ export default function AttendancePage() {
         if (classesData.length > 0) {
           setSelectedClassId(classesData[0].id);
         }
-      } catch (err) {
-        console.error(err);
+      } catch {
+        toast.error("Không tải được lớp học. Kiểm tra mạng rồi thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadInitialData();
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!selectedClassId || !selectedDate) return;
@@ -114,14 +114,14 @@ export default function AttendancePage() {
           }));
           setRecords(defaultRecords);
         }
-      } catch (err) {
-        console.error(err);
+      } catch {
+        toast.error("Không tải được buổi điểm danh. Kiểm tra mạng rồi thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadAttendanceSheet();
-  }, [selectedClassId, selectedDate, classes, students]);
+  }, [selectedClassId, selectedDate, classes, students, toast]);
 
   const handleStatusChange = (studentId: string, status: AttendanceRecord["status"]) => {
     setRecords(prev =>
@@ -158,14 +158,14 @@ export default function AttendancePage() {
       try {
         const sheets = await AttendanceService.getSheetsByClassMonth(selectedClassId, historyMonth);
         setHistorySheets(sheets);
-      } catch (err) {
-        console.error(err);
+      } catch {
+        toast.error("Không tải được lịch sử. Kiểm tra mạng rồi thử lại.");
       } finally {
         setHistoryLoading(false);
       }
     }
     loadHistory();
-  }, [tab, selectedClassId, historyMonth]);
+  }, [tab, selectedClassId, historyMonth, toast]);
 
   const historyStats = (() => {
     const map = new Map<string, { name: string; present: number; excused: number; absent: number; total: number }>();
@@ -205,8 +205,9 @@ export default function AttendancePage() {
         body: JSON.stringify({ id, status }),
       });
       setPendingLeaves((prev) => prev.filter((l) => l.id !== id));
+      toast.success(status === "approved" ? "Đã duyệt nghỉ." : "Đã từ chối đơn.");
     } catch (err) {
-      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Không duyệt được đơn.");
     }
   };
   const confirmDeleteSheet = async () => {

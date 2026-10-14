@@ -134,17 +134,18 @@ export default function BillingPage() {
         const myClasses = isTeacher && user ? classesData.filter((c) => c.teacherId === user.uid) : classesData;
         const myClassIds = new Set(myClasses.map((c) => c.id));
         const myStudentIds = new Set(myClasses.flatMap((c) => c.studentIds));
+        const visibleStudents = isTeacher ? studentsData.filter((s) => myStudentIds.has(s.id)) : studentsData;
         setInvoices(isTeacher ? invoicesData.filter((v) => myClassIds.has(v.classId)) : invoicesData);
-        setStudents(isTeacher ? studentsData.filter((s) => myStudentIds.has(s.id)) : studentsData);
+        setStudents(visibleStudents);
         setClasses(myClasses);
-        if (studentsData.length > 0) {
-          setFormData(prev => ({ ...prev, studentId: studentsData[0].id }));
+        if (visibleStudents.length > 0) {
+          setFormData(prev => ({ ...prev, studentId: visibleStudents[0].id }));
         }
-        if (classesData.length > 0) {
+        if (myClasses.length > 0) {
           setFormData(prev => ({
             ...prev,
-            classId: classesData[0].id,
-            amount: classesData[0].tuitionRate,
+            classId: myClasses[0].id,
+            amount: myClasses[0].tuitionRate,
           }));
         }
       } catch (err) {
@@ -155,7 +156,7 @@ export default function BillingPage() {
       }
     }
     loadData();
-  }, [toast]);
+  }, [toast, isTeacher, user]);
 
   const handleToggleStatus = async (invoiceId: string, currentStatus: "paid" | "pending") => {
     const newStatus = currentStatus === "paid" ? "pending" : "paid";
