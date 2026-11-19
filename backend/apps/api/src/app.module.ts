@@ -15,6 +15,7 @@ import { AttendanceModule } from "./modules/attendance/attendance.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { PackagesModule } from "./modules/packages/packages.module";
 import { PayrollModule } from "./modules/payroll/payroll.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { PayrollModule } from "./modules/payroll/payroll.module";
     BillingModule,
     PackagesModule,
     PayrollModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
   providers: [
