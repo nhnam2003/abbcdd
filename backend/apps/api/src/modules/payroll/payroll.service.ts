@@ -9,6 +9,7 @@ import {
   countWeekdayInMonth,
   nowISO,
   type Advance,
+  type GuitarClass,
   type Payroll,
   type Teacher,
 } from "@app/domain";
@@ -104,9 +105,10 @@ export class PayrollService {
       id: d.id,
       ...(d.data() as Omit<Teacher, "id">),
     }));
-    const classes = classesSnap.docs.map(
-      (d): Record<string, any> => ({ id: d.id, ...(d.data() as Record<string, any>) }),
-    );
+    const classes = classesSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<GuitarClass, "id">),
+    }));
     const savedByTeacher = new Map(saved.map((p) => [p.teacherId, p]));
     const advances = advancesSnap.docs.map((d) => this.aFromDoc(d.id, d.data()));
 
