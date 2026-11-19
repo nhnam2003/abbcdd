@@ -16,6 +16,9 @@ import { BillingModule } from "./modules/billing/billing.module";
 import { PackagesModule } from "./modules/packages/packages.module";
 import { PayrollModule } from "./modules/payroll/payroll.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { LeadsModule } from "./modules/leads/leads.module";
+import { PortalModule } from "./modules/portal/portal.module";
+import { MaterialsModule } from "./modules/materials/materials.module";
 
 @Module({
   imports: [
@@ -34,6 +37,9 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
     PackagesModule,
     PayrollModule,
     NotificationsModule,
+    LeadsModule,
+    PortalModule,
+    MaterialsModule,
   ],
   controllers: [HealthController],
   providers: [
