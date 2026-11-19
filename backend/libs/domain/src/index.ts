@@ -1,6 +1,7 @@
 export * from "./kernel";
 export * from "./enrollment";
 export * from "./enrollments";
+export * from "./attendance";
 export * from "./billing";
 export * from "./packages";
 export * from "./payroll";

@@ -11,6 +11,7 @@ import { StudentsModule } from "./modules/students/students.module";
 import { TeachersModule } from "./modules/teachers/teachers.module";
 import { ClassesModule } from "./modules/classes/classes.module";
 import { EnrollmentsModule } from "./modules/enrollments/enrollments.module";
+import { AttendanceModule } from "./modules/attendance/attendance.module";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { EnrollmentsModule } from "./modules/enrollments/enrollments.module";
     TeachersModule,
     ClassesModule,
     EnrollmentsModule,
+    AttendanceModule,
   ],
   controllers: [HealthController],
   providers: [
