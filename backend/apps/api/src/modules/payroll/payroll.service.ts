@@ -104,7 +104,9 @@ export class PayrollService {
       id: d.id,
       ...(d.data() as Omit<Teacher, "id">),
     }));
-    const classes = classesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const classes = classesSnap.docs.map(
+      (d): Record<string, any> => ({ id: d.id, ...(d.data() as Record<string, any>) }),
+    );
     const savedByTeacher = new Map(saved.map((p) => [p.teacherId, p]));
     const advances = advancesSnap.docs.map((d) => this.aFromDoc(d.id, d.data()));
 

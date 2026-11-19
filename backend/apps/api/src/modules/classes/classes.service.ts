@@ -12,7 +12,7 @@ import {
 import type { Caller } from "@app/auth";
 import { requireOrg } from "../../common/org.util";
 
-export interface CreateClassInput extends Omit<GuitarClass, "id" | "createdAt" | "updatedAt"> {}
+export type CreateClassInput = Omit<GuitarClass, "id" | "createdAt" | "updatedAt">;
 export type UpdateClassInput = Partial<
   Omit<GuitarClass, "id" | "orgId" | "createdAt" | "updatedAt">
 >;

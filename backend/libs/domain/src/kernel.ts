@@ -3,7 +3,7 @@ import { ValidationError } from "@app/common";
 export class StudentPhone {
   private constructor(readonly value: string) {}
   static create(raw: string): StudentPhone {
-    const t = (raw ?? "").trim().replace(/[\s.\-]/g, "");
+    const t = (raw ?? "").trim().replace(/[\s.-]/g, "");
     if (!/^(0|\+84)(3|5|7|8|9)\d{8}$/.test(t)) {
       throw new ValidationError("Số điện thoại chưa đúng (VD 0912345678).");
     }

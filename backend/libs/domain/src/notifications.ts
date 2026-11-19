@@ -1,3 +1,5 @@
+import { ValidationError } from "@app/common";
+
 export type NotificationType =
   | "overdue_fee"
   | "class_tomorrow"

@@ -88,10 +88,6 @@ export function spamBlockReason(
   return null;
 }
 
-export function monthKeyFromDate(iso: string): string {
-  return iso.slice(0, 7);
-}
-
 export interface ConversionStats {
   total: number;
   won: number;

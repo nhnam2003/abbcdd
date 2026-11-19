@@ -12,7 +12,7 @@ import {
 import type { Caller } from "@app/auth";
 import { requireOrg } from "../../common/org.util";
 
-export interface CreateTeacherInput extends Omit<Teacher, "id" | "createdAt" | "updatedAt"> {}
+export type CreateTeacherInput = Omit<Teacher, "id" | "createdAt" | "updatedAt">;
 export type UpdateTeacherInput = Partial<Omit<Teacher, "id" | "orgId" | "createdAt" | "updatedAt">>;
 
 @Injectable()
