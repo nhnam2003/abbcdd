@@ -4,12 +4,18 @@ import { ConfigModule } from "@nestjs/config";
 import { AuthModule, FirebaseAuthGuard, RolesGuard } from "@app/auth";
 import { FirebaseModule } from "@app/firebase";
 import { HealthController } from "./health.controller";
+import { IdentityModule } from "./modules/identity/identity.module";
+import { OrgsModule } from "./modules/orgs/orgs.module";
+import { MembersModule } from "./modules/members/members.module";
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: [".env", ".env.local"] }),
     FirebaseModule,
     AuthModule,
+    IdentityModule,
+    OrgsModule,
+    MembersModule,
   ],
   controllers: [HealthController],
   providers: [
