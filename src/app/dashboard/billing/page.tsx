@@ -180,9 +180,9 @@ export default function BillingPage() {
   const handleReview = async (invoiceId: string, approve: boolean) => {
     setReviewingId(invoiceId);
     try {
-      await apiFetch("/api/reminders", {
+      await apiFetch("/notifications/review", {
         method: "POST",
-        body: JSON.stringify({ action: "review", invoiceId, approve }),
+        body: JSON.stringify({ invoiceId, approve }),
       });
       setInvoices((prev) =>
         prev.map((inv) =>

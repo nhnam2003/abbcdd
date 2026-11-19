@@ -1,11 +1,12 @@
 // Form "Đăng ký học thử" trên landing (F2-04) — public, không login.
-// Gửi POST /api/leads (server validate + chống spam theo SĐT). Thành công → cảm ơn.
+// Gửi POST /leads tới NestJS (server validate + chống spam theo SĐT).
 
 "use client";
 
 import { useState } from "react";
 import { Send, CheckCircle2, Loader2 } from "lucide-react";
 import { LEAD_COURSES } from "@/modules/leads/domain";
+import { apiFetch } from "@/lib/api-client";
 
 const INITIAL = { name: "", phone: "", course: "", note: "" };
 
@@ -20,14 +21,12 @@ export default function LandingLeadForm() {
     setError(null);
     setSending(true);
     try {
-      const res = await fetch("/api/leads", {
+      const data = (await apiFetch("/leads", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
-      });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string } | null;
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || "Không gửi được đăng ký. Thử lại hoặc gọi trực tiếp cho chúng tôi.");
+      })) as { ok?: boolean; message?: string } | null;
+      if (!data?.ok) {
+        throw new Error(data?.message || "Không gửi được đăng ký. Thử lại hoặc gọi trực tiếp cho chúng tôi.");
       }
       setDone(data.message || "Đã nhận đăng ký! Chúng tôi sẽ liên hệ sớm.");
       setForm(INITIAL);

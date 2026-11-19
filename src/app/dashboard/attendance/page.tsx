@@ -189,7 +189,7 @@ export default function AttendancePage() {
     (async () => {
       try {
         const { apiFetch } = await import("@/lib/api-client");
-        const data = (await apiFetch("/api/portal/leaves")) as { leaves: { id: string; studentName?: string; studentId: string; dateFrom: string; dateTo: string; reason?: string }[] };
+        const data = (await apiFetch("/portal/leaves")) as { leaves: { id: string; studentName?: string; studentId: string; dateFrom: string; dateTo: string; reason?: string }[] };
         setPendingLeaves(data.leaves);
       } catch {
         setPendingLeaves([]);
@@ -200,9 +200,9 @@ export default function AttendancePage() {
   const handleLeaveDecision = async (id: string, status: "approved" | "rejected") => {
     try {
       const { apiFetch } = await import("@/lib/api-client");
-      await apiFetch("/api/portal", {
+      await apiFetch(`/portal/leaves/${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ status }),
       });
       setPendingLeaves((prev) => prev.filter((l) => l.id !== id));
       toast.success(status === "approved" ? "Đã duyệt nghỉ." : "Đã từ chối đơn.");

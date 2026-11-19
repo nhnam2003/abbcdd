@@ -58,7 +58,7 @@ export default function SuperadminPage() {
   const [provisioning, setProvisioning] = useState(false);
 
   const loadOrgs = async () => {
-    const data = (await apiFetch("/api/orgs")) as { orgs: Org[]; totalUsers: number };
+    const data = (await apiFetch("/orgs")) as { orgs: Org[]; totalUsers: number };
     setOrgs(data.orgs);
     setTotalUsers(data.totalUsers);
   };
@@ -70,7 +70,7 @@ export default function SuperadminPage() {
     }
     setMembersLoading(true);
     try {
-      const data = (await apiFetch(`/api/members?orgId=${orgId}`)) as { members: Member[] };
+      const data = (await apiFetch(`/members?orgId=${orgId}`)) as { members: Member[] };
       setMembers(data.members);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không tải được danh sách.");
@@ -115,7 +115,7 @@ export default function SuperadminPage() {
     setError(null);
     setCreating(true);
     try {
-      const data = (await apiFetch("/api/orgs", {
+      const data = (await apiFetch("/orgs", {
         method: "POST",
         body: JSON.stringify({ name: orgName }),
       })) as { orgId: string };
@@ -137,9 +137,15 @@ export default function SuperadminPage() {
     setInfo(null);
     setProvisioning(true);
     try {
-      await apiFetch("/api/members", {
+      await apiFetch("/members", {
         method: "POST",
-        body: JSON.stringify({ ...form, orgId: accOrgId }),
+        body: JSON.stringify({
+          email: form.email,
+          password: form.password,
+          displayName: form.name,
+          role: form.role,
+          orgId: accOrgId,
+        }),
       });
       setInfo(`Đã tạo ${form.email} (${roleLabels[form.role]}). Báo họ đăng nhập và đổi mật khẩu ngay.`);
       setForm({ email: "", password: "", name: "", role: "owner" });
@@ -154,9 +160,9 @@ export default function SuperadminPage() {
 
   const handleToggleActive = async (org: Org) => {
     try {
-      await apiFetch("/api/orgs", {
+      await apiFetch(`/orgs/${org.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ orgId: org.id, active: !org.active }),
+        body: JSON.stringify({ active: !org.active }),
       });
       await loadOrgs();
     } catch (err) {
@@ -166,9 +172,9 @@ export default function SuperadminPage() {
 
   const handleToggleDisabled = async (m: Member) => {
     try {
-      await apiFetch("/api/members", {
+      await apiFetch(`/members/${m.uid}`, {
         method: "PATCH",
-        body: JSON.stringify({ uid: m.uid, disabled: !m.disabled }),
+        body: JSON.stringify({ disabled: !m.disabled }),
       });
       setMembers((prev) => prev.map((x) => (x.uid === m.uid ? { ...x, disabled: !x.disabled } : x)));
     } catch (err) {

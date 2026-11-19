@@ -53,10 +53,9 @@ export default function NoticesPage() {
     }
     setSending(true);
     try {
-      await apiFetch("/api/reminders", {
+      await apiFetch("/notifications/notice", {
         method: "POST",
         body: JSON.stringify({
-          action: "notice",
           classId: form.classId,
           date: form.date,
           makeupDate: form.makeupDate || undefined,

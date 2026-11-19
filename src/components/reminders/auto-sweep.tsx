@@ -32,7 +32,7 @@ export default function AutoSweep() {
     if (last === vnToday()) return;
     (async () => {
       try {
-        await apiFetch("/api/reminders", { method: "POST", body: JSON.stringify({ action: "sweep" }) });
+        await apiFetch("/notifications/sweep", { method: "POST", body: JSON.stringify({}) });
         try {
           localStorage.setItem(key, vnToday());
         } catch {}

@@ -41,7 +41,7 @@ function MembersInner() {
 
   const load = async () => {
     try {
-      const data = (await apiFetch("/api/members")) as { members: Member[] };
+      const data = (await apiFetch("/members")) as { members: Member[] };
       setMembers(data.members);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không tải được danh sách.");
@@ -54,7 +54,7 @@ function MembersInner() {
     let cancelled = false;
     (async () => {
       try {
-        const data = (await apiFetch("/api/members")) as { members: Member[] };
+        const data = (await apiFetch("/members")) as { members: Member[] };
         if (!cancelled) setMembers(data.members);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Không tải được danh sách.");
@@ -86,10 +86,13 @@ function MembersInner() {
     setInfo(null);
     setSubmitting(true);
     try {
-      await apiFetch("/api/members", {
+      await apiFetch("/members", {
         method: "POST",
         body: JSON.stringify({
-          ...form,
+          email: form.email,
+          password: form.password,
+          displayName: form.name,
+          role: form.role,
           linkedStudentIds: form.role === "parent" || form.role === "student" ? linkIds : [],
         }),
       });
@@ -107,9 +110,9 @@ function MembersInner() {
 
   const handleToggleDisabled = async (m: Member) => {
     try {
-      await apiFetch("/api/members", {
+      await apiFetch(`/members/${m.uid}`, {
         method: "PATCH",
-        body: JSON.stringify({ uid: m.uid, disabled: !m.disabled }),
+        body: JSON.stringify({ disabled: !m.disabled }),
       });
       setMembers((prev) => prev.map((x) => (x.uid === m.uid ? { ...x, disabled: !x.disabled } : x)));
     } catch (err) {

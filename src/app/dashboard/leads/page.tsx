@@ -91,7 +91,7 @@ export default function LeadsPage() {
       try {
         const [cls, mem] = await Promise.all([
           ClassService.getAllClasses().catch(() => [] as GuitarClass[]),
-          apiFetch("/api/members").catch(() => ({ members: [] })),
+          apiFetch("/members").catch(() => ({ members: [] })),
         ]);
         setClasses(cls.filter((c) => c.active));
         const members = (mem as { members?: StaffOption[] }).members ?? [];
@@ -169,7 +169,7 @@ export default function LeadsPage() {
     setConverting(true);
     setFormError(null);
     try {
-      const res = (await apiFetch("/api/leads/convert", {
+      const res = (await apiFetch("/leads/convert", {
         method: "POST",
         body: JSON.stringify({
           leadId: selected.id,

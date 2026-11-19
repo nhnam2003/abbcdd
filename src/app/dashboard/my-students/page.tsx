@@ -27,7 +27,7 @@ export default function MyStudentsPage() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const reload = async () => {
-    const d = (await apiFetch("/api/members/students")) as { accounts: StudentAccount[] };
+    const d = (await apiFetch("/members/students")) as { accounts: StudentAccount[] };
     setList(d.accounts);
   };
 
@@ -46,9 +46,9 @@ export default function MyStudentsPage() {
   const toggle = async (a: StudentAccount) => {
     setBusy(a.uid);
     try {
-      await apiFetch("/api/members/students", {
-        method: "POST",
-        body: JSON.stringify({ uid: a.uid, canSelfPay: !a.canSelfPay }),
+      await apiFetch(`/members/students/${a.uid}/self-pay`, {
+        method: "PATCH",
+        body: JSON.stringify({ canSelfPay: !a.canSelfPay }),
       });
       setList((prev) => prev.map((x) => (x.uid === a.uid ? { ...x, canSelfPay: !x.canSelfPay } : x)));
       toast.success(

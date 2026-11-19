@@ -65,9 +65,9 @@ export default function NotificationsPage() {
   const handleSweep = async () => {
     setSweeping(true);
     try {
-      const r = (await apiFetch("/api/reminders", {
+      const r = (await apiFetch("/notifications/sweep", {
         method: "POST",
-        body: JSON.stringify({ action: "sweep" }),
+        body: JSON.stringify({}),
       })) as { created: number; skipped: number };
       setLastSweep(`Tạo ${r.created} · bỏ qua ${r.skipped} (đã gửi rồi)`);
       if (user) await reload(user.uid);

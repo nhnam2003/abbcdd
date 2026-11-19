@@ -57,7 +57,7 @@ export default function PortalPage() {
     if (!user || (user.role !== "parent" && user.role !== "student")) return;
     (async () => {
       try {
-        const d = (await apiFetch("/api/portal/summary")) as PortalData;
+        const d = (await apiFetch("/portal/summary")) as PortalData;
         setData(d);
         if (d.students.length > 0) setChildId(d.students[0].id);
         try {
@@ -90,12 +90,12 @@ export default function PortalPage() {
     e.preventDefault();
     if (!childId || !leaveForm.dateFrom || !leaveForm.dateTo) return;
     try {
-      await apiFetch("/api/portal/leave", {
+      await apiFetch("/portal/leaves", {
         method: "POST",
         body: JSON.stringify({ studentId: childId, ...leaveForm }),
       });
       setLeaveForm({ dateFrom: "", dateTo: "", reason: "" });
-      const d = (await apiFetch("/api/portal/summary")) as PortalData;
+      const d = (await apiFetch("/portal/summary")) as PortalData;
       setData(d);
       toast.success("Đã gửi đơn xin nghỉ. Giáo viên duyệt sẽ tự tính nghỉ có phép.");
     } catch (err) {
@@ -213,7 +213,7 @@ export default function PortalPage() {
                   invoice={i}
                   org={data?.org ?? null}
                   onSubmitted={async () => {
-                    const d = (await apiFetch("/api/portal/summary")) as PortalData;
+                    const d = (await apiFetch("/portal/summary")) as PortalData;
                     setData(d);
                   }}
                 />
@@ -302,7 +302,7 @@ function InvoiceRow({
     setSending(true);
     try {
       const url = await uploadPaymentProof(invoice.id, f);
-      await apiFetch("/api/portal/payment-proof", {
+      await apiFetch("/portal/payment-proof", {
         method: "POST",
         body: JSON.stringify({ invoiceId: invoice.id, proofUrl: url }),
       });
