@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng web (cho người dùng cuối — cập nhật 14/10)
+# Hướng dẫn sử dụng web (cho người dùng cuối — cập nhật 20/10)
 
 Tài khoản do cấp trên cấp, **không tự đăng ký**. Quên mật khẩu → bấm "Quên mật khẩu?" ở trang đăng nhập.
 
@@ -23,6 +23,7 @@ Máy chạy app (local): `http://localhost:3000`. Khi đã deploy Vercel thì d�
 | Học phí & Hóa đơn | `/dashboard/billing` | Chủ, quản trị, GV, HV |
 | Thông báo | `/dashboard/notifications` | Chủ, quản trị, GV, HV |
 | Báo nghỉ | `/dashboard/notices` | Chủ, quản trị, GV |
+| Lead học thử (pipeline tư vấn) | `/dashboard/leads` | Chủ, quản trị |
 | Học viên của tôi | `/dashboard/my-students` | Chủ, quản trị, GV |
 | Hồ sơ + đổi MK + bật/tắt nhắc | `/dashboard/profile` | Chủ, quản trị, GV, HV |
 | Cổng phụ huynh/HV | `/portal` | Phụ huynh, HV |
@@ -68,6 +69,14 @@ Supabase Dashboard `supabase.com/dashboard` (kho ảnh), Vercel (URL public).
 - **Bật/tắt từng loại**: Hồ sơ → mục Nhắc tự động (3 công tắc + biên lai chuyển khoản).
 - **GV báo nghỉ**: trang **Báo nghỉ** → chọn lớp + ngày nghỉ + ngày bù đề xuất + lý do → Gửi. PH thấy ngay ở portal, không chờ quét.
 - Quản trị muốn quét ngay: trang Thông báo → **Quét nhắc ngay** (không gửi trùng).
+
+## 5b. Lead học thử từ landing (trang chủ)
+
+- Khách vào trang chủ → mục **Liên hệ** → form **Đăng ký học thử** (tên + SĐT + khóa quan tâm). Ai cũng gửi được, không cần đăng nhập.
+- Lead hiện gần như ngay ở **Lead học thử** (`/dashboard/leads`) + chuông báo cho chủ/quản trị. Cùng SĐT đang chờ liên hệ hoặc gửi ≥2 lần trong 24h sẽ bị chặn (chống spam).
+- Xử lý lead: bấm **Xử lý** → gán tư vấn viên + đặt lịch học thử + đổi trạng thái (Mới → Đã liên hệ → Học thử → Đã chốt / Không chốt).
+- **Chốt → Tạo học viên**: điền tên phụhuynh (bắt buộc), kiểm tra SĐT/trình độ, chọn lớp thử (tùy chọn) → tạo hồ sơ HV + xếp lớp, lead sang Đã chốt.
+- Trang hiện tỷ lệ lead → HV của tháng ở ngay đầu trang.
 
 ## 6. Công việc hằng ngày
 

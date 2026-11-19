@@ -20,6 +20,7 @@ import {
   BarChart3,
   Bell,
   Megaphone,
+  Target,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -76,6 +77,12 @@ const menuItems = [
     name: "Báo cáo",
     path: "/dashboard/reports",
     icon: BarChart3,
+    roles: ["owner", "admin"],
+  },
+  {
+    name: "Lead học thử",
+    path: "/dashboard/leads",
+    icon: Target,
     roles: ["owner", "admin"],
   },
   {

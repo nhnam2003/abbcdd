@@ -3,9 +3,9 @@
 // Kênh gửi trừu tượng ở ports.ts (IChannel) — hiện chạy kênh in-app, sau gắn
 // push PWA / Zalo / SMS mà không đập lại planners.
 
-export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave" | "payment_proof" | "auto_bill";
+export type NotificationType = "overdue_fee" | "class_tomorrow" | "teacher_leave" | "payment_proof" | "auto_bill" | "new_lead";
 
-export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave", "payment_proof", "auto_bill"];
+export const NOTIFICATION_TYPES: NotificationType[] = ["overdue_fee", "class_tomorrow", "teacher_leave", "payment_proof", "auto_bill", "new_lead"];
 
 export interface Notification {
   id: string;
@@ -106,6 +106,7 @@ export function prefOf(prefs: NotifyPrefs | null, type: NotificationType): boole
   if (type === "class_tomorrow") return prefs.classTomorrow;
   if (type === "teacher_leave") return prefs.teacherLeave;
   if (type === "payment_proof") return prefs.paymentProof ?? true;
+  if (type === "new_lead") return true; // lead mới: luôn báo quản lý, không cho tắt.
   return prefs.autoBill ?? true;
 }
 
@@ -163,6 +164,15 @@ export function proofReviewedBody(month: string, amount: number, approved: boole
     return `Hóa đơn tháng ${month} (${new Intl.NumberFormat("vi-VN").format(amount)}đ) đã được xác nhận. Cảm ơn bạn.`;
   }
   return `Biên lai tháng ${month} chưa khớp. Vui lòng kiểm tra và nộp lại ảnh rõ hơn.`;
+}
+
+// F2-04: lead từ form landing → báo owner/admin mở pipeline tư vấn.
+export function newLeadTitle(): string {
+  return "Lead mới từ landing";
+}
+
+export function newLeadBody(name: string, course: string): string {
+  return `${name} vừa đăng ký học thử khóa ${course}. Mở pipeline để liên hệ tư vấn ngay.`;
 }
 
 // F2-02+: bill tháng máy soạn xong, chờ chủ quán check duyệt.

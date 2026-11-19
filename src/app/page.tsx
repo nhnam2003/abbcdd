@@ -1,6 +1,7 @@
 ﻿import Link from "next/link";
 import Image from "next/image";
 import LandingImage from "@/components/landing-image";
+import LandingLeadForm from "@/components/landing-lead-form";
 import ThemeToggle from "@/components/theme-toggle";
 import {
   Guitar,
@@ -428,35 +429,34 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="flex flex-col justify-center border-t border-neutral-200 bg-neutral-50/60 p-8 sm:p-10 dark:border-neutral-800 dark:bg-neutral-950/30">
-                  <a
-                    href="https://www.facebook.com/profile.php?id=61589223766770"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3.5 text-center text-sm font-semibold text-white shadow-sm transition-all hover:bg-brand-dark"
-                  >
-                    <FacebookIcon />
-                    Liên hệ ngay trên Facebook
-                  </a>
-                  <a
-                    href="https://zalo.me/0777564456"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-[#0068FF] px-6 py-3.5 text-center text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#0055CC]"
-                  >
-                    <ZaloIcon className="h-5 w-5" />
-                    Chat Zalo: 077 756 4456
-                  </a>
-                  <a
-                    href="tel:+84777564456"
-                    className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-6 py-3.5 text-center text-sm font-semibold text-neutral-700 transition-all hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
-                  >
-                    <Phone className="h-4.5 w-4.5 text-brand dark:text-brand-light" />
-                    Gọi ngay: 077 756 4456
-                  </a>
-                  <p className="mt-4 text-center text-[11px] leading-relaxed text-neutral-400">
-                    Buổi học thử đầu tiên hoàn toàn miễn phí. Hãy đến trải nghiệm cùng chúng tôi!
+                <div className="border-t border-neutral-200 bg-neutral-50/60 p-8 sm:p-10 dark:border-neutral-800 dark:bg-neutral-950/30">
+                  <h3 className="text-lg font-bold tracking-tight text-neutral-900 dark:text-white">
+                    Đăng ký học thử miễn phí
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+                    Để lại thông tin, trung tâm gọi tư vấn và sắp xếp buổi học thử trong tuần.
                   </p>
+                  <div className="mt-5">
+                    <LandingLeadForm />
+                  </div>
+                  <div className="mt-6 space-y-2.5 border-t border-neutral-200 pt-5 dark:border-neutral-800">
+                    <a
+                      href="https://zalo.me/0777564456"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 rounded-xl bg-[#0068FF] px-5 py-3 text-center text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#0055CC]"
+                    >
+                      <ZaloIcon className="h-4.5 w-4.5" />
+                      Chat Zalo: 077 756 4456
+                    </a>
+                    <a
+                      href="tel:+84777564456"
+                      className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-5 py-3 text-center text-xs font-semibold text-neutral-700 transition-all hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
+                    >
+                      <Phone className="h-4 w-4 text-brand dark:text-brand-light" />
+                      Gọi ngay: 077 756 4456
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
