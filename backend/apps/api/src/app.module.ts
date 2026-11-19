@@ -12,6 +12,8 @@ import { TeachersModule } from "./modules/teachers/teachers.module";
 import { ClassesModule } from "./modules/classes/classes.module";
 import { EnrollmentsModule } from "./modules/enrollments/enrollments.module";
 import { AttendanceModule } from "./modules/attendance/attendance.module";
+import { BillingModule } from "./modules/billing/billing.module";
+import { PackagesModule } from "./modules/packages/packages.module";
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { AttendanceModule } from "./modules/attendance/attendance.module";
     ClassesModule,
     EnrollmentsModule,
     AttendanceModule,
+    BillingModule,
+    PackagesModule,
   ],
   controllers: [HealthController],
   providers: [
