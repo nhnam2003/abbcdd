@@ -7,6 +7,8 @@ import { HealthController } from "./health.controller";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { OrgsModule } from "./modules/orgs/orgs.module";
 import { MembersModule } from "./modules/members/members.module";
+import { StudentsModule } from "./modules/students/students.module";
+import { TeachersModule } from "./modules/teachers/teachers.module";
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { MembersModule } from "./modules/members/members.module";
     IdentityModule,
     OrgsModule,
     MembersModule,
+    StudentsModule,
+    TeachersModule,
   ],
   controllers: [HealthController],
   providers: [

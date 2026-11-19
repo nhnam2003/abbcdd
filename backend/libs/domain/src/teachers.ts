@@ -1,3 +1,6 @@
+import { ValidationError } from "@app/common";
+import { AmountVND, Email, StudentPhone } from "./kernel";
+
 export type Specialty = "Đệm hát" | "Classic" | "Fingerstyle";
 export const SPECIALTIES: Specialty[] = ["Đệm hát", "Classic", "Fingerstyle"];
 
@@ -29,6 +32,25 @@ export interface Teacher {
   active: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export function validateTeacherInput(
+  input: Omit<Teacher, "id" | "createdAt" | "updatedAt">,
+): void {
+  if (!input.name?.trim()) throw new ValidationError("Vui lòng nhập tên giáo viên.");
+  StudentPhone.create(input.phone);
+  Email.createOptional(input.email);
+  if (!input.specialties?.length) throw new ValidationError("Chọn ít nhất 1 chuyên môn.");
+  if (!input.specialties.every((s) => (SPECIALTIES as string[]).includes(s))) {
+    throw new ValidationError("Chuyên môn không hợp lệ.");
+  }
+  if (!["fulltime", "parttime", "freelance"].includes(input.contract.type)) {
+    throw new ValidationError("Loại hợp đồng không hợp lệ.");
+  }
+  AmountVND.create(input.contract.hourlyRate, "Rate/giờ");
+  if (input.contract.from > input.contract.to) {
+    throw new ValidationError("Ngày kết thúc phải sau ngày bắt đầu.");
+  }
 }
 
 export function contractDaysLeft(to: string, today = new Date()): number {
