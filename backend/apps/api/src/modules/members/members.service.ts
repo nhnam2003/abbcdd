@@ -4,7 +4,7 @@ import { FirebaseService } from "@app/firebase";
 import type { Caller, Role } from "@app/auth";
 import { requireOrg, resolveOrg } from "../../common/org.util";
 
-const MANAGEABLE: Role[] = ["owner", "admin", "teacher", "student"];
+const MANAGEABLE: Role[] = ["owner", "admin", "teacher", "student", "parent"];
 const MANAGER_ROLES: Role[] = ["owner", "admin", "teacher"];
 
 export interface CreateMemberInput {
@@ -36,8 +36,8 @@ export class MembersService {
   private canManage(callerRole: Role, targetRole: Role, sameOrg: boolean): boolean {
     if (callerRole === "superadmin") return MANAGEABLE.includes(targetRole);
     if (!sameOrg) return false;
-    if (callerRole === "owner") return ["admin", "teacher", "student"].includes(targetRole);
-    if (callerRole === "admin") return ["teacher", "student"].includes(targetRole);
+    if (callerRole === "owner") return ["admin", "teacher", "student", "parent"].includes(targetRole);
+    if (callerRole === "admin") return ["teacher", "student", "parent"].includes(targetRole);
     return false;
   }
 
