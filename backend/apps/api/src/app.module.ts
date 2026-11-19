@@ -14,6 +14,7 @@ import { EnrollmentsModule } from "./modules/enrollments/enrollments.module";
 import { AttendanceModule } from "./modules/attendance/attendance.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { PackagesModule } from "./modules/packages/packages.module";
+import { PayrollModule } from "./modules/payroll/payroll.module";
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { PackagesModule } from "./modules/packages/packages.module";
     AttendanceModule,
     BillingModule,
     PackagesModule,
+    PayrollModule,
   ],
   controllers: [HealthController],
   providers: [
