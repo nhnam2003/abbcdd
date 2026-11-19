@@ -23,6 +23,29 @@ backend/
 - Cách ly đa tổ chức: mọi truy vấn gắn `orgId` của caller; `superadmin` được truyền `orgId`.
 - Domain thuần được port nguyên từ `src/modules/*` để giữ đúng policy đã test.
 - Swagger UI: `GET /docs` (JSON tại `/docs-json`).
+- Build production dùng webpack (`nest build api` → `dist/apps/api/main.js`) để
+  bundle path alias `@app/*` và tránh lỗi resolve khi chạy Node.
+
+## Chạy local
+
+```bash
+cd backend
+npm install
+cp .env.example .env        # điền FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY
+npm run start:dev           # http://localhost:4000/v1, docs tại /docs
+npm run build && npm start  # bản production
+npm test                    # vitest cho libs/domain
+npm run lint
+```
+
+Thiếu cấu hình Firebase thì app vẫn khởi động; `/v1/health` trả
+`firebaseConfigured: false` và các API cần dữ liệu trả 503.
+
+## Trạng thái
+
+Đã triển khai đủ 12 nhóm module trong bảng dưới đây. `npm run build`,
+`npm run lint` và `npm test` (11 test domain) đều pass; khởi động thật đã smoke
+test `/v1/health`.
 
 ## Danh sách API
 
@@ -160,6 +183,8 @@ backend/
 | DELETE | `/v1/materials/:id` | owner/admin | Xóa tài liệu |
 
 ## Thứ tự triển khai / commit
+
+Tất cả các bước dưới đây đã hoàn tất trên nhánh `main`.
 
 1. `chore(backend): scaffold NestJS monorepo + API plan`
 2. `feat(backend-core): firebase admin, auth guard, errors, swagger`
