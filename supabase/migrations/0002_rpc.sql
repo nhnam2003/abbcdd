@@ -307,3 +307,36 @@ begin
 end $$;
 
 grant execute on function public.review_leave_request(text, text) to authenticated;
+
+-- =========================================================
+-- Siết quyền đọc dữ liệu học viên: PH/HV chỉ thấy con mình
+-- =========================================================
+drop policy if exists students_select on public.students;
+create policy students_select on public.students for select
+  using (
+    public.is_superadmin()
+    or (public.same_org(org_id) and (public.is_staff() or public.linked_to_student(id)))
+  );
+
+drop policy if exists classes_select on public.classes;
+create policy classes_select on public.classes for select
+  using (
+    public.is_superadmin()
+    or (
+      public.same_org(org_id)
+      and (
+        public.is_staff()
+        or exists (
+          select 1 from unnest(student_ids) sid
+          where public.linked_to_student(sid)
+        )
+      )
+    )
+  );
+
+drop policy if exists invoices_select on public.invoices;
+create policy invoices_select on public.invoices for select
+  using (
+    public.is_superadmin()
+    or (public.same_org(org_id) and (public.is_staff() or public.linked_to_student(student_id)))
+  );

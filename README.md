@@ -1,109 +1,142 @@
 # May Guitar Center — quản lý trung tâm guitar đa tổ chức
 
-Frontend Next.js 16 + React 19 + Tailwind v4, backend NestJS + Firebase Admin.
-Dữ liệu vẫn nằm trên Firebase (Auth, Firestore, Storage), cách ly theo `orgId`.
-Toàn bộ API quản trị/portal/lead do NestJS xử lý; frontend không còn API routes
-hay Firebase Admin SDK phía server.
+Frontend Next.js 16 + React 19 + Tailwind v4. Toàn bộ backend là **Supabase**
+(Auth + Postgres + RLS + Storage + Realtime), không còn NestJS/Firebase trong
+luồng chạy. Cách ly dữ liệu theo `org_id` bằng Postgres RLS.
 
 ```
 .
-├── src/        # Next.js frontend (http://localhost:3000)
-├── backend/    # NestJS API (http://localhost:4000/v1, Swagger /docs)
-└── scripts/    # seed / migrate / kiểm tra dữ liệu (Firebase Admin)
+├── src/                  # Next.js frontend (http://localhost:3000)
+├── supabase/
+│   ├── migrations/       # 0001 schema, 0002 RPC + policy, ...
+│   ├── functions/        # Edge Function admin-users (tạo/khoá tài khoản)
+│   └── config.toml
+└── scripts/              # migrate-to-supabase.mjs + script dữ liệu
 ```
 
 ## Yêu cầu
 
 - Node.js 22+
-- Firebase project đã bật Auth + Firestore
-- Service account Firebase (cho backend + scripts)
+- Docker Desktop (cho Supabase local)
+- Supabase CLI (chạy qua `npx supabase`, không cần cài global)
 
-## Chạy nhanh
+## Chạy local
 
-### 1. Backend NestJS
+### 1. Khởi động Supabase
 
 ```bash
-cd backend
+# Docker Desktop phải đang chạy
+npx supabase start
+```
+
+Lần đầu sẽ tải image và tự áp `supabase/migrations/*.sql`.
+
+Lấy URL + key:
+
+```bash
+npx supabase status
+```
+
+### 2. Cấu hình env
+
+```bash
+cp .env.example .env.local
+```
+
+Điền:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<anon key trong supabase status>
+SUPABASE_SERVICE_ROLE_KEY=<service_role key trong supabase status>
+```
+
+### 3. Storage (một lần)
+
+Mở **Supabase Studio** http://localhost:54323 → SQL Editor → chạy
+`scripts/supabase-storage-setup.sql` (tạo bucket `avatars`, `org-assets`,
+`payment-proofs` + policy theo Auth/org).
+
+### 4. Edge Function tạo tài khoản
+
+Terminal riêng:
+
+```bash
+npx supabase functions serve admin-users
+```
+
+Cần cho trang `/members` và `/superadmin` (tạo/khoá user Auth).
+
+### 5. Chạy frontend
+
+```bash
 npm install
-cp .env.example .env       # điền FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY
-npm run start:dev          # http://localhost:4000/v1
+npm run dev        # http://localhost:3000
 ```
 
-Swagger UI: http://localhost:4000/docs
+## Tài khoản đầu tiên
 
-### 2. Frontend Next.js
+Đăng ký qua tab đăng ký ở `/login`, sau đó mở SQL Editor nâng quyền:
 
-```bash
-npm install
-cp .env.example .env.local # điền key Firebase client + NEXT_PUBLIC_API_BASE_URL
-npm run dev                # http://localhost:3000
+```sql
+-- user vừa tạo
+update public.users set role = 'superadmin' where email = 'ban@example.com';
+
+-- tạo org đầu tiên (id tự sinh)
+insert into public.organizations (name, active, setup_completed)
+values ('Trung tâm Guitar', true, true)
+returning id;
+
+-- gán user vào org làm owner
+update public.users set org_id = '<org_id>', role = 'owner'
+where email = 'ban@example.com';
 ```
 
-`NEXT_PUBLIC_API_BASE_URL` mặc định là `http://localhost:4000/v1`. Nếu backend
-chạy máy/port khác thì đổi biến này (nhớ restart dev server).
-
-Thứ tự chạy: **backend trước**, frontend sau. Thiếu backend thì các trang
-thành viên, tổ chức, portal, lead, thông báo sẽ báo lỗi kết nối.
-
-## Docker
-
-Dockerfile/compose hiện chỉ đóng gói frontend. Backend phải chạy riêng và
-`NEXT_PUBLIC_API_BASE_URL` phải là URL trình duyệt truy cập được:
-
-```bash
-# .env (dùng cho compose)
-NEXT_PUBLIC_API_BASE_URL=https://api.example.com/v1
-
-docker compose up --build    # http://localhost:3000
-```
-
-`NEXT_PUBLIC_*` được inline lúc build nên đổi URL/API key phải rebuild image.
+Sau đó vào `/superadmin` để tạo org khác và cấp tài khoản owner/admin/GV/HV/PH.
 
 ## Lệnh
-
-### Frontend (thư mục gốc)
 
 | Lệnh | Để làm gì |
 |---|---|
 | `npm run dev` / `build` / `start` / `lint` | dev / build / chạy prod / lint |
-| `npm test` | test logic frontend (vitest) |
-| `npm run migrate` | đẩy seed demo lên Firestore (idempotent) |
-| `npm run seed:users` | tạo 5 user demo + gán role |
-| `npm run backfill:org` | gán org cho data cũ (chạy 1 lần trước khi siết rules) |
-| `npm run check:orphans` | quét rác quan hệ (0 mới pass) |
-| `npm run verify:org` | kiểm tra cách ly 2 org (6 case) |
-| `npm run reset:demo -- --yes --org <orgId>` | xóa data demo của 1 org + seed lại |
+| `npm test` | test logic (vitest) |
+| `npx supabase start` / `stop` / `status` | Supabase local |
+| `npx supabase db reset` | reset DB + chạy lại migration |
+| `npx supabase functions serve admin-users` | Edge Function cấp tài khoản |
+| `npm run migrate:supabase` | migrate toàn bộ dữ liệu Firebase cũ |
 
-### Backend (thư mục `backend/`)
+## Migrate dữ liệu Firebase cũ
 
-| Lệnh | Để làm gì |
-|---|---|
-| `npm run start:dev` | dev có watch, cổng 4000 |
-| `npm run build` / `start` | build webpack + chạy production |
-| `npm test` | test domain thuần (vitest) |
-| `npm run lint` | eslint backend |
+Một lần duy nhất (giữ `firebase-admin` trong dependencies cho script này):
 
-## API
+```bash
+# .env.local cần thêm FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY
+npm run migrate:supabase
+```
 
-- Prefix: `/v1` — xem đầy đủ ở `backend/docs/API_PLAN.md`.
-- Auth: `Authorization: Bearer <Firebase ID token>`.
-- Lỗi thống nhất: `{ error, statusCode, path, timestamp }`.
-- Swagger: `GET /docs`, JSON: `GET /docs-json`.
+Script:
 
-Frontend gọi API qua `src/lib/api-client.ts` (tự gắn ID token). Các danh sách
-realtime (điểm danh, hóa đơn, lớp, lead...) vẫn đọc Firestore bằng client SDK
-để giữ `onSnapshot`; phần ghi/quản trị đi qua NestJS.
+- khớp Auth theo email (user đã có thì giữ nguyên),
+- tạo Auth user mới với mật khẩu tạm in ra console (mật khẩu Firebase không chuyển được),
+- map Firebase UID → Supabase UUID cho mọi khoá ngoại,
+- upsert toàn bộ collection, idempotent (chạy lại không nhân đôi).
+
+## Bảo mật
+
+- RLS bật toàn bộ bảng; helper `current_org_id()`, `is_staff()`, `is_manager()`,
+  `linked_to_student(...)`.
+- PH/HV chỉ đọc học viên/lớp/hóa đơn/đơn nghỉ liên kết với mình.
+- Service-role chỉ dùng trong Edge Function `admin-users` và script migrate.
+- Storage: đọc public cho ảnh; ghi yêu cầu đăng nhập + đúng org.
 
 ## Phân quyền
 
-| Trang | Chủ | Admin | GV | HV | Tổng |
+| Trang | Chủ | Admin | GV | HV/PH | Tổng |
 |---|---|---|---|---|---|
-| Tổng quan, Lịch học | x | x | x | x | |
+| Tổng quan, Lịch học | x | x | x | | |
 | Lớp học, Học viên, Thành viên | x | x | | | |
 | Điểm danh | x | x | x | | |
-| Học phí | x | x | | x | |
-| `/superadmin` (cấp org + tài khoản) | | | | | x |
+| Học phí | x | x | x (duyệt bill lớp mình) | x (tự đóng) | |
+| `/superadmin` | | | | | x |
 
-Tài khoản do cấp trên tạo (không tự đăng ký). Docs chi tiết:
-`docs/TODO.md` (list task), `docs/architecture.md` (kiến trúc),
-`docs/huong-dan-su-dung.md` (hướng dẫn dùng), `docs/phases/M0.md` (đa tổ chức).
+Docs thêm: `docs/architecture.md`, `docs/TODO.md`, `docs/huong-dan-su-dung.md`.
