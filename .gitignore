@@ -43,3 +43,5 @@ next-env.d.ts
 
 # local-only docs (passwords, credentials — never commit)
 docs/tai-khoan-local.md
+# supabase cli temp
+supabase/.temp/
