@@ -76,23 +76,29 @@ npm run dev        # http://localhost:3000
 
 ## Tài khoản đầu tiên
 
-Đăng ký qua tab đăng ký ở `/login`, sau đó mở SQL Editor nâng quyền:
+App không có đăng ký public. Tạo superadmin đầu tiên:
+
+1. Mở Studio http://localhost:54323 → **Authentication → Users → Add user**
+   (email + password, bật "Auto Confirm").
+2. SQL Editor nâng quyền:
 
 ```sql
--- user vừa tạo
 update public.users set role = 'superadmin' where email = 'ban@example.com';
+```
 
--- tạo org đầu tiên (id tự sinh)
+3. Đăng nhập `/login` → vào `/superadmin` tạo tổ chức và cấp tài khoản owner.
+   Owner tạo admin/GV/HV/PH trong `/dashboard/members`.
+
+Nếu muốn bắt đầu bằng owner luôn:
+
+```sql
 insert into public.organizations (name, active, setup_completed)
 values ('Trung tâm Guitar', true, true)
 returning id;
 
--- gán user vào org làm owner
-update public.users set org_id = '<org_id>', role = 'owner'
+update public.users set role = 'owner', org_id = '<org_id>'
 where email = 'ban@example.com';
 ```
-
-Sau đó vào `/superadmin` để tạo org khác và cấp tài khoản owner/admin/GV/HV/PH.
 
 ## Lệnh
 

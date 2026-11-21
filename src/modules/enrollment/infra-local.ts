@@ -1,5 +1,5 @@
 // Module enrollment — Local adapters (seed + cache offline).
-// Dùng khi chưa cấu hình Firebase hoặc Firestore read fail.
+// Dùng khi chưa cấu hình Supabase hoặc Supabase read fail.
 
 import type { Student, GuitarClass } from "./domain";
 import type { IStudentRepository, IClassRepository } from "./ports";

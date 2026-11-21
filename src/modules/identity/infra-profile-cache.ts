@@ -1,5 +1,5 @@
 // Module identity — profile cache adapter (infrastructure).
-// Cache nhẹ cho offline (P3-05): phát cache ngay, sync Firebase sau.
+// Cache nhẹ cho offline (P3-05): phát cache ngay, sync Supabase sau.
 
 import type { UserProfile } from "./domain";
 import type { IProfileCache } from "./ports";

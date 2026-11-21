@@ -23,7 +23,7 @@ function getAnonKey(): string {
 export function isSupabaseConfigured(): boolean {
   const url = getSupabaseUrl();
   const key = getAnonKey();
-  return Boolean(url && key && url.startsWith("https://"));
+  return Boolean(url && key && /^https?:\/\//.test(url));
 }
 
 export function getSupabaseClient(): SupabaseClient | null {

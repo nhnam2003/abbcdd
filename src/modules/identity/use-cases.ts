@@ -1,5 +1,5 @@
 // Module identity — USE-CASES (nghiệp vụ, nhận ports qua tham số = DI thủ công).
-// Không import firebase ở đây. Lỗi giữ nguyên .code để presentation map tiếng Việt.
+// Không import Supabase ở đây. Lỗi giữ nguyên .code để presentation map tiếng Việt.
 
 import type {
   IAuthProvider,
@@ -134,7 +134,7 @@ export function subscribeAuth(
   cache: IProfileCache,
   callback: (profile: UserProfile | null) => void
 ): () => void {
-  // Phát cache ngay để UI không trắng, sau đó sync với Firebase.
+  // Phát cache ngay để UI không trắng, sau đó sync với Supabase.
   callback(cache.read());
   const unsubAuth = provider.subscribeAuthUser(async (authUser: AuthUserLike | null) => {
     if (!authUser) {

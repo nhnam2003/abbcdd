@@ -27,21 +27,51 @@ function toLike(u: User): AuthUserLike {
 }
 
 export class SupabaseAuthProvider implements IAuthProvider {
-  private async waitForSession(): Promise<AuthUserLike> {
+  private async waitForSession(popup: Window | null): Promise<AuthUserLike> {
     const sb = ensureConfigured();
     const { data } = await sb.auth.getSession();
     if (data.session?.user) return toLike(data.session.user);
     return new Promise<AuthUserLike>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        sub.subscription.unsubscribe();
-        reject(new Error("Hết thời gian chờ đăng nhập Google."));
-      }, 120_000);
+      let settled = false;
+      let poll: ReturnType<typeof setInterval> | null = null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let subscription: { unsubscribe: () => void } | null = null;
+
+      const cleanup = () => {
+        if (poll) clearInterval(poll);
+        if (timer) clearTimeout(timer);
+        subscription?.unsubscribe();
+      };
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(message));
+      };
+      const finish = (user: AuthUserLike) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        try {
+          popup?.close();
+        } catch {}
+        resolve(user);
+      };
+
+      poll = setInterval(() => {
+        if (popup?.closed) {
+          fail("Bạn đã đóng cửa sổ Google. Hãy thử lại.");
+          return;
+        }
+        void sb.auth.getSession().then(({ data: s }) => {
+          if (s.session?.user) finish(toLike(s.session.user));
+        });
+      }, 700);
+      timer = setTimeout(() => fail("Hết thời gian chờ đăng nhập Google."), 120_000);
       const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
-        if (!session?.user) return;
-        clearTimeout(timer);
-        sub.subscription.unsubscribe();
-        resolve(toLike(session.user));
+        if (session?.user) finish(toLike(session.user));
       });
+      subscription = sub.subscription;
     });
   }
 
@@ -63,8 +93,12 @@ export class SupabaseAuthProvider implements IAuthProvider {
       },
     });
     if (error || !data.url) throw error ?? new Error("Không mở được đăng nhập Google.");
-    window.open(data.url, "supabase-google", "width=520,height=640");
-    const user = await this.waitForSession();
+    const popup = window.open(data.url, "supabase-google", "width=520,height=640");
+    if (!popup) {
+      window.location.href = data.url;
+      return new Promise<AuthUserLike>(() => {});
+    }
+    const user = await this.waitForSession(popup);
     lastUser = user;
     return user;
   }
