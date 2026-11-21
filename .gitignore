@@ -45,3 +45,4 @@ next-env.d.ts
 docs/tai-khoan-local.md
 # supabase cli temp
 supabase/.temp/
+supabase/.branches/
