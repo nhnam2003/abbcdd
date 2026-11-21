@@ -1,17 +1,17 @@
 // Module enrollment — CONTAINER (DI thủ công).
-// Chọn Firestore khi đã cấu hình, fallback Local. Decorator Cached:
+// Chọn Supabase khi đã cấu hình, fallback Local. Decorator Cached:
 // list() thử cloud, fail thì dùng cache; đồng thời snapshot cloud về local.
 
-import { isFirebaseConfigured, getFirebaseDb } from "@/lib/firebase-client";
+import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
-import { FirestoreStudentRepository, FirestoreClassRepository } from "./infra-firestore";
+import { SupabaseStudentRepository, SupabaseClassRepository } from "./infra-supabase";
 import { LocalStudentRepository, LocalClassRepository } from "./infra-local";
 import type { IStudentRepository, IClassRepository } from "./ports";
 import type { Student, GuitarClass } from "./domain";
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 // M0: mọi read lọc theo org của người login; write gắn + kiểm tra org.
@@ -187,7 +187,7 @@ let classRepo: IClassRepository | null = null;
 export function getStudentRepo(): IStudentRepository {
   if (studentRepo) return studentRepo;
   studentRepo = isCloudEnabled()
-    ? new CachedStudentRepo(new FirestoreStudentRepository(), new LocalStudentRepository())
+    ? new CachedStudentRepo(new SupabaseStudentRepository(), new LocalStudentRepository())
     : new LocalStudentRepository();
   return studentRepo;
 }
@@ -195,7 +195,7 @@ export function getStudentRepo(): IStudentRepository {
 export function getClassRepo(): IClassRepository {
   if (classRepo) return classRepo;
   classRepo = isCloudEnabled()
-    ? new CachedClassRepo(new FirestoreClassRepository(), new LocalClassRepository())
+    ? new CachedClassRepo(new SupabaseClassRepository(), new LocalClassRepository())
     : new LocalClassRepository();
   return classRepo;
 }

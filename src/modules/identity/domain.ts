@@ -1,5 +1,5 @@
-// Module identity — DOMAIN (thuần, không firebase/next/react).
-// Auth thật do Firebase Auth quản; role đọc từ users/{uid}. Policy role +
+// Module identity — DOMAIN (thuần, không Supabase/next/react).
+// Auth thật do Supabase Auth quản; role đọc từ public.users. Policy role +
 // map lỗi sang tiếng Việt nằm ở đây để presentation dùng chung.
 
 export type UserRole = "superadmin" | "owner" | "admin" | "teacher" | "student" | "parent";
@@ -108,6 +108,25 @@ export function toVietnameseAuthError(code?: string): string {
     case "unavailable":
     case "firestore/unavailable":
       return "Mất kết nối Firestore. Kiểm tra mạng rồi thử lại.";
+    case "invalid_credentials":
+      return "Email hoặc mật khẩu không đúng.";
+    case "email_not_confirmed":
+      return "Email chưa xác nhận. Kiểm tra hộp thư rồi thử lại.";
+    case "user_already_exists":
+    case "email_exists":
+      return "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.";
+    case "weak_password":
+      return "Mật khẩu quá yếu (tối thiểu 6 ký tự).";
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "Thử quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.";
+    case "same_password":
+      return "Mật khẩu mới phải khác mật khẩu hiện tại.";
+    case "session_not_found":
+    case "refresh_token_not_found":
+      return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+    case "app/supabase-not-configured":
+      return "Chưa cấu hình Supabase (.env.local). Liên hệ quản trị viên.";
     default:
       return "Đã xảy ra lỗi khi xác thực. Vui lòng thử lại.";
   }

@@ -1,7 +1,7 @@
 // Storage ảnh qua Supabase (P3-06 bản Supabase).
 // Lý do: Firebase Storage gói free không bật được (cần billing/Get Started),
 // nên ảnh (avatar HV, logo/banner org) chuyển sang Supabase Storage.
-// Firestore + Auth vẫn giữ Firebase — file này chỉ trả về public URL string
+// Auth + DB dùng Supabase — file này chỉ trả về public URL string
 // để lưu vào Firestore field avatarUrl/logoUrl/bannerUrl như cũ.
 //
 // Buckets (tạo 1 lần trong Supabase Dashboard > Storage — xem scripts/supabase-storage-setup.sql):

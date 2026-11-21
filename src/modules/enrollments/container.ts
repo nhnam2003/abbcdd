@@ -1,8 +1,7 @@
 // Module enrollments — PORTS + INFRA + CONTAINER gộp gọn.
 // Chuyển lớp / bảo lưu / nghỉ + gợi ý xếp lớp + lịch sử HV. Chỉ chủ/admin.
 
-import { collection, doc, getDocs, addDoc, updateDoc, query, where } from "firebase/firestore";
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
@@ -19,22 +18,22 @@ export interface IEnrollmentRepository {
   update(id: string, patch: Partial<Omit<Enrollment, "id">>): Promise<void>;
 }
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
-function eFromDoc(id: string, data: Record<string, unknown>): Enrollment {
+function eFromDoc(data: Record<string, unknown>): Enrollment {
   return {
-    id, orgId: data.orgId as string | undefined,
-    studentId: data.studentId as string, studentName: data.studentName as string,
-    classId: data.classId as string, className: data.className as string,
+    id: data.id as string, orgId: data.org_id as string | undefined,
+    studentId: data.student_id as string, studentName: data.student_name as string,
+    classId: data.class_id as string, className: data.class_name as string,
     status: (data.status as EnrollmentStatus) ?? "active",
-    from: data.from as string, to: data.to as string | undefined,
-    reason: data.reason as string | undefined,
-    createdAt: data.createdAt as string | undefined,
-    updatedAt: data.updatedAt as string | undefined,
+    from: data.from_date as string, to: (data.to_date as string | null) ?? undefined,
+    reason: (data.reason as string | null) ?? undefined,
+    createdAt: data.created_at as string | undefined,
+    updatedAt: data.updated_at as string | undefined,
   };
 }
 
@@ -53,38 +52,50 @@ function writeLocal(v: Enrollment[]): void {
   } catch {}
 }
 
-class FirestoreEnrollmentRepo implements IEnrollmentRepository {
+class SupabaseEnrollmentRepo implements IEnrollmentRepository {
   async listByStudent(studentId: string): Promise<Enrollment[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "enrollments"), where("orgId", "==", org), where("studentId", "==", studentId))
-    );
-    return snap.docs.map((d) => eFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("enrollments").select("*").eq("org_id", org).eq("student_id", studentId);
+    if (error) throw error;
+    return (data ?? []).map((r) => eFromDoc(r as Record<string, unknown>));
   }
   async listByClass(classId: string): Promise<Enrollment[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "enrollments"), where("orgId", "==", org), where("classId", "==", classId))
-    );
-    return snap.docs.map((d) => eFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("enrollments").select("*").eq("org_id", org).eq("class_id", classId);
+    if (error) throw error;
+    return (data ?? []).map((r) => eFromDoc(r as Record<string, unknown>));
   }
   async listAll(): Promise<Enrollment[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "enrollments"), where("orgId", "==", org)));
-    return snap.docs.map((d) => eFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("enrollments").select("*").eq("org_id", org);
+    if (error) throw error;
+    return (data ?? []).map((r) => eFromDoc(r as Record<string, unknown>));
   }
   async create(input: Omit<Enrollment, "id">): Promise<Enrollment> {
     const org = identityGetOrgId();
     if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
-    const payload = { ...input, orgId: org, createdAt: nowISO(), updatedAt: nowISO() };
-    const ref = await addDoc(collection(db(), "enrollments"), payload);
-    return { ...input, orgId: org, id: ref.id, createdAt: payload.createdAt, updatedAt: payload.updatedAt };
+    const row = {
+      org_id: org, student_id: input.studentId, student_name: input.studentName,
+      class_id: input.classId, class_name: input.className, status: input.status,
+      from_date: input.from, to_date: input.to ?? null, reason: input.reason ?? null,
+    };
+    const { data, error } = await sb().from("enrollments").insert(row).select("*").single();
+    if (error) throw error;
+    return eFromDoc(data as Record<string, unknown>);
   }
   async update(id: string, patch: Partial<Omit<Enrollment, "id">>): Promise<void> {
-    await updateDoc(doc(db(), "enrollments", id), { ...patch, updatedAt: nowISO() });
+    const row: Record<string, unknown> = { updated_at: nowISO() };
+    if (patch.status !== undefined) row.status = patch.status;
+    if (patch.from !== undefined) row.from_date = patch.from;
+    if (patch.to !== undefined) row.to_date = patch.to;
+    if (patch.reason !== undefined) row.reason = patch.reason;
+    if (patch.classId !== undefined) row.class_id = patch.classId;
+    if (patch.className !== undefined) row.class_name = patch.className;
+    const { error } = await sb().from("enrollments").update(row).eq("id", id);
+    if (error) throw error;
   }
 }
 
@@ -109,13 +120,13 @@ class LocalEnrollmentRepo implements IEnrollmentRepository {
 }
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 let repo: IEnrollmentRepository | null = null;
 export function getEnrollmentRepo(): IEnrollmentRepository {
   if (repo) return repo;
-  repo = isCloudEnabled() ? new FirestoreEnrollmentRepo() : new LocalEnrollmentRepo();
+  repo = isCloudEnabled() ? new SupabaseEnrollmentRepo() : new LocalEnrollmentRepo();
   return repo;
 }
 

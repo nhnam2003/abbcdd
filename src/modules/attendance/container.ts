@@ -1,8 +1,7 @@
 // Module attendance — DOMAIN + PORTS + USE-CASES + INFRA + CONTAINER gộp gọn.
 // Sheet id = classId_date (VO). Không fallback lấy cả trường khi lớp rỗng (P0).
 
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from "firebase/firestore";
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO, monthKeyFromDate, sheetId } from "@/shared/kernel/value-object";
@@ -21,15 +20,15 @@ export interface ISheetRepository {
   subscribe(classId: string, date: string, cb: (s: AttendanceSheet | null) => void): () => void;
 }
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
 function fromData(data: Record<string, unknown>): AttendanceSheet {
   const date = data.date as string;
-  return { classId: data.classId as string, date, monthKey: (data.monthKey as string) ?? monthKeyFromDate(date), records: (data.records as AttendanceRecord[]) ?? [], orgId: data.orgId as string | undefined, updatedAt: data.updatedAt as string | undefined, updatedBy: data.updatedBy as string | undefined };
+  return { classId: data.class_id as string, date, monthKey: (data.month_key as string) ?? monthKeyFromDate(date), records: (data.records as AttendanceRecord[]) ?? [], orgId: data.org_id as string | undefined, updatedAt: data.updated_at as string | undefined, updatedBy: data.updated_by as string | undefined };
 }
 
 const A_KEY = "may_guitar_attendance";
@@ -41,40 +40,64 @@ function writeLocal(v: AttendanceSheet[]): void {
   try { localStorage.setItem(A_KEY, JSON.stringify(v)); } catch {}
 }
 
-class FirestoreSheetRepo implements ISheetRepository {
+class SupabaseSheetRepo implements ISheetRepository {
   async get(classId: string, date: string) {
-    const s = await getDoc(doc(db(), "attendance_sheets", sheetId(classId, date)));
-    return s.exists() ? fromData(s.data()) : null;
+    const { data, error } = await sb().from("attendance_sheets").select("*").eq("class_id", classId).eq("date", date).maybeSingle();
+    if (error) throw error;
+    return data ? fromData(data as Record<string, unknown>) : null;
   }
   async listByClass(classId: string) {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org), where("classId", "==", classId)));
-    return snap.docs.map((d) => fromData(d.data())).sort((a, b) => b.date.localeCompare(a.date));
+    const { data, error } = await sb().from("attendance_sheets").select("*").eq("org_id", org).eq("class_id", classId).order("date", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => fromData(r as Record<string, unknown>));
   }
   async listByClassMonth(classId: string, monthKey: string) {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org), where("classId", "==", classId), where("monthKey", "==", monthKey)));
-    return snap.docs.map((d) => fromData(d.data())).sort((a, b) => b.date.localeCompare(a.date));
+    const { data, error } = await sb().from("attendance_sheets").select("*").eq("org_id", org).eq("class_id", classId).eq("month_key", monthKey).order("date", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => fromData(r as Record<string, unknown>));
   }
   async listAll() {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "attendance_sheets"), where("orgId", "==", org)));
-    return snap.docs.map((d) => fromData(d.data()));
+    const { data, error } = await sb().from("attendance_sheets").select("*").eq("org_id", org);
+    if (error) throw error;
+    return (data ?? []).map((r) => fromData(r as Record<string, unknown>));
   }
   async save(sheet: AttendanceSheet) {
-    const ref = doc(db(), "attendance_sheets", sheetId(sheet.classId, sheet.date));
-    const s = await getDoc(ref);
-    if (s.exists()) await updateDoc(ref, { ...sheet });
-    else await setDoc(ref, sheet);
+    const row = {
+      id: sheetId(sheet.classId, sheet.date),
+      org_id: sheet.orgId,
+      class_id: sheet.classId,
+      date: sheet.date,
+      month_key: monthKeyFromDate(sheet.date),
+      records: sheet.records,
+      updated_by: sheet.updatedBy ?? null,
+      updated_at: nowISO(),
+    };
+    const { error } = await sb().from("attendance_sheets").upsert(row, { onConflict: "class_id,date" });
+    if (error) throw error;
   }
   async delete(classId: string, date: string) {
-    await deleteDoc(doc(db(), "attendance_sheets", sheetId(classId, date)));
+    const { error } = await sb().from("attendance_sheets").delete().eq("class_id", classId).eq("date", date);
+    if (error) throw error;
   }
   subscribe(classId: string, date: string, cb: (s: AttendanceSheet | null) => void) {
-    return onSnapshot(doc(db(), "attendance_sheets", sheetId(classId, date)), (s) => cb(s.exists() ? fromData(s.data()) : null));
+    const client = sb();
+    const reload = () => {
+      void this.get(classId, date).then(cb).catch(() => cb(null));
+    };
+    const ch = client
+      .channel(`attendance-${classId}-${date}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "attendance_sheets", filter: `class_id=eq.${classId}` }, reload)
+      .subscribe();
+    reload();
+    return () => {
+      void client.removeChannel(ch);
+    };
   }
 }
 
@@ -96,13 +119,13 @@ class LocalSheetRepo implements ISheetRepository {
   }
 }
 
-function isCloudEnabled(): boolean { return isFirebaseConfigured() && getFirebaseDb() !== null; }
+function isCloudEnabled(): boolean { return isSupabaseConfigured() && getSupabaseClient() !== null; }
 
 let repo: ISheetRepository | null = null;
 export function getSheetRepo(): ISheetRepository {
   if (repo) return repo;
   if (!isCloudEnabled()) { repo = new LocalSheetRepo(); return repo; }
-  const cloud = new FirestoreSheetRepo();
+  const cloud = new SupabaseSheetRepo();
   const local = new LocalSheetRepo();
   repo = {
     get: async (c, d) => {

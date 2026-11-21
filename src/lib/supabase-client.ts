@@ -1,6 +1,4 @@
-// Supabase client singleton — chỉ dùng cho Storage ảnh.
-// Backend chính vẫn là Firebase (Auth + Firestore). Supabase KHÔNG làm auth/db,
-// chỉ làm kho ảnh vì Firebase Storage free không bật được.
+// Supabase client singleton — Auth + Postgres + Storage + Realtime.
 // Env cần (client): NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 // (fallback đọc SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY cho tương thích .env cũ).
 
@@ -9,11 +7,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 let client: SupabaseClient | null = null;
 
 export function getSupabaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SUPABASE_URL ??
-    process.env.SUPABASE_URL ??
-    ""
-  );
+  return process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
 }
 
 function getAnonKey(): string {
@@ -37,13 +31,20 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) {
     if (process.env.NODE_ENV === "development") {
       console.warn(
-        "[supabase] Chưa cấu hình NEXT_PUBLIC_SUPABASE_URL / KEY. Upload ảnh sẽ báo lỗi rõ thay vì im lặng."
+        "[supabase] Chưa cấu hình NEXT_PUBLIC_SUPABASE_URL / KEY. Auth/DB/Storage sẽ báo lỗi."
       );
     }
     return null;
   }
   if (!client) {
-    client = createClient(getSupabaseUrl(), getAnonKey());
+    client = createClient(getSupabaseUrl(), getAnonKey(), {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "pkce",
+      },
+    });
   }
   return client;
 }

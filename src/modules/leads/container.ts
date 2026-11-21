@@ -1,12 +1,12 @@
 // Module leads — CONTAINER (DI thủ công) + decorator cached (offline đọc cache).
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
-import { FirestoreLeadRepo } from "./infra-firestore";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
+import { SupabaseLeadRepo } from "./infra-firestore";
 import { LocalLeadRepo } from "./infra-local";
 import type { ILeadRepository } from "./ports";
 import type { Lead } from "./domain";
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 let repo: ILeadRepository | null = null;
@@ -17,7 +17,7 @@ export function getLeadRepo(): ILeadRepository {
     repo = new LocalLeadRepo();
     return repo;
   }
-  const cloud = new FirestoreLeadRepo();
+  const cloud = new SupabaseLeadRepo();
   const local = new LocalLeadRepo();
   repo = {
     async list() {

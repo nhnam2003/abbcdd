@@ -1,5 +1,5 @@
 // Pending queue cho write offline (P3-05).
-// - saveAttendance/createInvoice khi Firestore `unavailable` → enqueue.
+// - saveAttendance/createInvoice khi Supabase lỗi mạng → enqueue.
 // - Online → flush tuần tự. Last-write-wins theo updatedAt.
 // - Lưu localStorage để reload không mất. Sync đa tab qua multi-tab-sync.
 
@@ -72,23 +72,42 @@ export function clearPendingOps(ids: string[]): void {
 export async function flushPendingQueue(): Promise<{ flushed: number; remaining: number }> {
   const ops = read();
   if (ops.length === 0) return { flushed: 0, remaining: 0 };
-  const { getFirebaseDb } = await import("@/lib/firebase-client");
-  const db = getFirebaseDb();
-  if (!db) return { flushed: 0, remaining: ops.length };
-  const { doc, setDoc, addDoc, collection, updateDoc } = await import("firebase/firestore");
+  const { getSupabaseClient } = await import("@/lib/supabase-client");
+  const sb = getSupabaseClient();
+  if (!sb) return { flushed: 0, remaining: ops.length };
   const done: string[] = [];
   for (const op of ops) {
     try {
       if (op.kind === "attendance") {
-        const p = op.payload as { classId: string; date: string; [k: string]: unknown };
-        await setDoc(doc(db, "attendance_sheets", `${p.classId}_${p.date}`), p, { merge: true });
+        const p = op.payload as { classId: string; date: string; orgId?: string; monthKey?: string; records?: unknown; updatedBy?: string };
+        if (!p.orgId) break;
+        const { error } = await sb.from("attendance_sheets").upsert({
+          id: `${p.classId}_${p.date}`,
+          org_id: p.orgId,
+          class_id: p.classId,
+          date: p.date,
+          month_key: p.monthKey ?? p.date.slice(0, 7),
+          records: p.records ?? [],
+          updated_by: p.updatedBy ?? null,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "class_id,date" });
+        if (error) throw error;
         done.push(op.id);
       } else if (op.kind === "invoice-create") {
-        await addDoc(collection(db, "invoices"), op.payload);
+        const p = op.payload as Record<string, unknown>;
+        if (!p.orgId) break;
+        const { error } = await sb.from("invoices").insert({
+          org_id: p.orgId, student_id: p.studentId, student_name: p.studentName,
+          class_id: p.classId, class_name: p.className, month: p.month, month_key: p.monthKey,
+          amount: p.amount, discount: p.discount ?? null, payment_method: p.paymentMethod ?? null,
+          status: p.status ?? "pending", created_by_uid: p.createdByUid ?? null,
+        });
+        if (error && error.code !== "23505") throw error;
         done.push(op.id);
       } else if (op.kind === "invoice-update") {
         const p = op.payload as { id: string; patch: Record<string, unknown> };
-        await updateDoc(doc(db, "invoices", p.id), p.patch);
+        const { error } = await sb.from("invoices").update(p.patch).eq("id", p.id);
+        if (error) throw error;
         done.push(op.id);
       }
     } catch {

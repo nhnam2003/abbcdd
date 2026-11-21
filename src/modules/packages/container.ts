@@ -1,8 +1,7 @@
 // Module packages — PORTS + INFRA + CONTAINER gộp gọn.
 // Bán gói, trừ buổi khi chấm, gia hạn, sổ cái. Chỉ chủ/admin.
 
-import { collection, doc, getDocs, addDoc, updateDoc, query, where } from "firebase/firestore";
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
@@ -22,21 +21,21 @@ export interface IPackageRepository {
   addLedger(entry: Omit<PackageLedgerEntry, "id">): Promise<void>;
 }
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
-function pFromDoc(id: string, data: Record<string, unknown>): SessionPackage {
+function pFromDoc(data: Record<string, unknown>): SessionPackage {
   return {
-    id, orgId: data.orgId as string | undefined,
-    studentId: data.studentId as string, studentName: data.studentName as string,
-    classId: data.classId as string | undefined,
-    totalSessions: data.totalSessions as number, usedSessions: (data.usedSessions as number) ?? 0,
-    price: (data.price as number) ?? 0,
-    startDate: data.startDate as string, expiryDate: data.expiryDate as string,
-    createdAt: data.createdAt as string | undefined,
+    id: data.id as string, orgId: data.org_id as string | undefined,
+    studentId: data.student_id as string, studentName: data.student_name as string,
+    classId: (data.class_id as string | null) ?? undefined,
+    totalSessions: data.total_sessions as number, usedSessions: (data.used_sessions as number) ?? 0,
+    price: Number(data.price ?? 0),
+    startDate: data.start_date as string, expiryDate: data.expiry_date as string,
+    createdAt: data.created_at as string | undefined,
   };
 }
 
@@ -55,22 +54,20 @@ function writeLocal(v: SessionPackage[]): void {
   } catch {}
 }
 
-class FirestorePackageRepo implements IPackageRepository {
+class SupabasePackageRepo implements IPackageRepository {
   async listByStudent(studentId: string): Promise<SessionPackage[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "packages"), where("orgId", "==", org), where("studentId", "==", studentId))
-    );
-    return snap.docs.map((d) => pFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("packages").select("*").eq("org_id", org).eq("student_id", studentId);
+    if (error) throw error;
+    return (data ?? []).map((r) => pFromDoc(r as Record<string, unknown>));
   }
   async listAll(): Promise<SessionPackage[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "packages"), where("orgId", "==", org))
-    );
-    return snap.docs.map((d) => pFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("packages").select("*").eq("org_id", org);
+    if (error) throw error;
+    return (data ?? []).map((r) => pFromDoc(r as Record<string, unknown>));
   }
   async listActive(studentId: string, classId: string, date: string): Promise<SessionPackage[]> {
     const all = await this.listByStudent(studentId);
@@ -83,16 +80,35 @@ class FirestorePackageRepo implements IPackageRepository {
     validatePackageInput(input);
     const org = identityGetOrgId();
     if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
-    const payload = { ...input, orgId: org, usedSessions: 0, createdAt: nowISO() };
-    const ref = await addDoc(collection(db(), "packages"), payload);
-    return { ...input, orgId: org, usedSessions: 0, id: ref.id, createdAt: payload.createdAt };
+    const row = {
+      org_id: org, student_id: input.studentId, student_name: input.studentName,
+      class_id: input.classId ?? null, total_sessions: input.totalSessions,
+      used_sessions: 0, price: input.price, start_date: input.startDate, expiry_date: input.expiryDate,
+    };
+    const { data, error } = await sb().from("packages").insert(row).select("*").single();
+    if (error) throw error;
+    return pFromDoc(data as Record<string, unknown>);
   }
   async update(id: string, patch: Partial<Omit<SessionPackage, "id" | "createdAt">>): Promise<void> {
-    await updateDoc(doc(db(), "packages", id), { ...patch });
+    const row: Record<string, unknown> = {};
+    if (patch.studentId !== undefined) row.student_id = patch.studentId;
+    if (patch.studentName !== undefined) row.student_name = patch.studentName;
+    if (patch.classId !== undefined) row.class_id = patch.classId;
+    if (patch.totalSessions !== undefined) row.total_sessions = patch.totalSessions;
+    if (patch.usedSessions !== undefined) row.used_sessions = patch.usedSessions;
+    if (patch.price !== undefined) row.price = patch.price;
+    if (patch.startDate !== undefined) row.start_date = patch.startDate;
+    if (patch.expiryDate !== undefined) row.expiry_date = patch.expiryDate;
+    const { error } = await sb().from("packages").update(row).eq("id", id);
+    if (error) throw error;
   }
   async addLedger(entry: Omit<PackageLedgerEntry, "id">): Promise<void> {
     const org = identityGetOrgId();
-    await addDoc(collection(db(), "packageLedger"), { ...entry, orgId: org ?? entry.orgId });
+    const { error } = await sb().from("package_ledger").insert({
+      org_id: org ?? entry.orgId, package_id: entry.packageId, student_id: entry.studentId,
+      sheet_id: entry.sheetId, date: entry.date, deducted: entry.deducted, reason: entry.reason,
+    });
+    if (error) throw error;
   }
 }
 
@@ -124,13 +140,13 @@ class LocalPackageRepo implements IPackageRepository {
 }
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 let repo: IPackageRepository | null = null;
 export function getPackageRepo(): IPackageRepository {
   if (repo) return repo;
-  repo = isCloudEnabled() ? new FirestorePackageRepo() : new LocalPackageRepo();
+  repo = isCloudEnabled() ? new SupabasePackageRepo() : new LocalPackageRepo();
   return repo;
 }
 

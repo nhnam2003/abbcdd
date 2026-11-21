@@ -6,7 +6,7 @@ import type {
   IUserProfileRepository,
   IProfileCache,
   IOrgRepository,
-  FirebaseUserLike,
+  AuthUserLike,
 } from "./ports";
 import type { UserProfile, OrgProfile } from "./domain";
 import { PermissionError } from "@/shared/kernel/result";
@@ -55,8 +55,8 @@ export async function signIn(
   email: string,
   password: string
 ): Promise<UserProfile> {
-  const fbUser = await provider.signInWithEmail(email.trim(), password);
-  const profile = await repo.fetchOrCreate(fbUser);
+  const authUser = await provider.signInWithEmail(email.trim(), password);
+  const profile = await repo.fetchOrCreate(authUser);
   await requireActiveOrg(orgRepo, provider, profile);
   cache.write(profile);
   return profile;
@@ -68,8 +68,8 @@ export async function signInWithGoogle(
   cache: IProfileCache,
   orgRepo: IOrgRepository
 ): Promise<UserProfile> {
-  const fbUser = await provider.signInWithGooglePopup();
-  const profile = await repo.fetchOrCreate(fbUser);
+  const authUser = await provider.signInWithGooglePopup();
+  const profile = await repo.fetchOrCreate(authUser);
   await requireActiveOrg(orgRepo, provider, profile);
   cache.write(profile);
   return profile;
@@ -83,14 +83,14 @@ export async function signUp(
   password: string,
   displayName: string
 ): Promise<UserProfile> {
-  const fbUser = await provider.signUpWithEmail(email.trim(), password);
+  const authUser = await provider.signUpWithEmail(email.trim(), password);
   await repo.createStudentProfile(
-    fbUser.uid,
-    fbUser.email,
-    displayName.trim() || fbUser.email?.split("@")[0] || "Học viên mới"
+    authUser.uid,
+    authUser.email,
+    displayName.trim() || authUser.email?.split("@")[0] || "Học viên mới"
   );
   // Đọc lại để chắc chắn role/createdAt đúng doc vừa tạo.
-  const profile = await repo.fetchOrCreate(fbUser);
+  const profile = await repo.fetchOrCreate(authUser);
   cache.write(profile);
   return profile;
 }
@@ -136,14 +136,14 @@ export function subscribeAuth(
 ): () => void {
   // Phát cache ngay để UI không trắng, sau đó sync với Firebase.
   callback(cache.read());
-  const unsubFb = provider.subscribeFirebaseUser(async (fbUser: FirebaseUserLike | null) => {
-    if (!fbUser) {
+  const unsubAuth = provider.subscribeAuthUser(async (authUser: AuthUserLike | null) => {
+    if (!authUser) {
       cache.write(null);
       callback(null);
       return;
     }
     try {
-      const profile = await repo.fetchOrCreate(fbUser);
+      const profile = await repo.fetchOrCreate(authUser);
       cache.write(profile);
       callback(profile);
     } catch {
@@ -153,7 +153,7 @@ export function subscribeAuth(
   });
   const unsubCache = cache.subscribe(() => callback(cache.read()));
   return () => {
-    unsubFb();
+    unsubAuth();
     unsubCache();
   };
 }

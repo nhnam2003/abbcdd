@@ -1,110 +1,128 @@
-// Module identity — Firebase Auth adapter (infrastructure).
-// Nơi duy nhất được import "firebase/auth". Map user Firebase → FirebaseUserLike.
+// Module identity — Supabase Auth adapter (infrastructure).
+// Nơi duy nhất được import "@supabase/supabase-js" cho auth.
 
-import {
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  updatePassword,
-  signOut as fbSignOut,
-  onAuthStateChanged,
-} from "firebase/auth";
-import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase-client";
-import type { IAuthProvider, FirebaseUserLike } from "./ports";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
+import type { AuthUserLike, IAuthProvider } from "./ports";
+import type { User } from "@supabase/supabase-js";
 
-function ensureConfigured(): void {
-  if (!isFirebaseConfigured()) {
+let lastUser: AuthUserLike | null = null;
+
+function ensureConfigured() {
+  if (!isSupabaseConfigured() || !getSupabaseClient()) {
     const error = new Error(
-      "Chưa cấu hình Firebase. Copy .env.example thành .env.local và điền key thật (task P3-01)."
+      "Chưa cấu hình Supabase. Copy .env.example thành .env.local và điền NEXT_PUBLIC_SUPABASE_URL/KEY."
     );
-    (error as { code?: string }).code = "app/firebase-not-configured";
+    (error as { code?: string }).code = "app/supabase-not-configured";
     throw error;
   }
+  return getSupabaseClient()!;
 }
 
-function toLike(u: { uid: string; email: string | null; displayName: string | null }): FirebaseUserLike {
-  return { uid: u.uid, email: u.email, displayName: u.displayName };
+function toLike(u: User): AuthUserLike {
+  return {
+    uid: u.id,
+    email: u.email ?? null,
+    displayName: (u.user_metadata?.display_name as string | undefined) ?? null,
+  };
 }
 
-export class FirebaseAuthProvider implements IAuthProvider {
-  async signInWithEmail(email: string, password: string): Promise<FirebaseUserLike> {
-    ensureConfigured();
-    const auth = getFirebaseAuth();
-    if (!auth) {
-      const e = new Error("Chưa cấu hình Firebase.");
-      (e as { code?: string }).code = "app/firebase-not-configured";
-      throw e;
-    }
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    return toLike(cred.user);
+export class SupabaseAuthProvider implements IAuthProvider {
+  private async waitForSession(): Promise<AuthUserLike> {
+    const sb = ensureConfigured();
+    const { data } = await sb.auth.getSession();
+    if (data.session?.user) return toLike(data.session.user);
+    return new Promise<AuthUserLike>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        sub.subscription.unsubscribe();
+        reject(new Error("Hết thời gian chờ đăng nhập Google."));
+      }, 120_000);
+      const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
+        if (!session?.user) return;
+        clearTimeout(timer);
+        sub.subscription.unsubscribe();
+        resolve(toLike(session.user));
+      });
+    });
   }
 
-  async signInWithGooglePopup(): Promise<FirebaseUserLike> {
-    ensureConfigured();
-    const auth = getFirebaseAuth();
-    if (!auth) {
-      const e = new Error("Chưa cấu hình Firebase.");
-      (e as { code?: string }).code = "app/firebase-not-configured";
-      throw e;
-    }
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const cred = await signInWithPopup(auth, provider);
-    return toLike(cred.user);
+  async signInWithEmail(email: string, password: string): Promise<AuthUserLike> {
+    const sb = ensureConfigured();
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error || !data.user) throw error ?? new Error("Đăng nhập thất bại.");
+    lastUser = toLike(data.user);
+    return lastUser;
   }
 
-  async signUpWithEmail(email: string, password: string): Promise<FirebaseUserLike> {
-    ensureConfigured();
-    const auth = getFirebaseAuth();
-    if (!auth) {
-      const e = new Error("Chưa cấu hình Firebase.");
-      (e as { code?: string }).code = "app/firebase-not-configured";
-      throw e;
-    }
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    return toLike(cred.user);
+  async signInWithGooglePopup(): Promise<AuthUserLike> {
+    const sb = ensureConfigured();
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        skipBrowserRedirect: true,
+        redirectTo: `${window.location.origin}/login`,
+      },
+    });
+    if (error || !data.url) throw error ?? new Error("Không mở được đăng nhập Google.");
+    window.open(data.url, "supabase-google", "width=520,height=640");
+    const user = await this.waitForSession();
+    lastUser = user;
+    return user;
+  }
+
+  async signUpWithEmail(email: string, password: string): Promise<AuthUserLike> {
+    const sb = ensureConfigured();
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password,
+      options: { data: { display_name: email.split("@")[0] } },
+    });
+    if (error || !data.user) throw error ?? new Error("Đăng ký thất bại.");
+    lastUser = toLike(data.user);
+    return lastUser;
   }
 
   async sendPasswordReset(email: string): Promise<void> {
-    ensureConfigured();
-    const auth = getFirebaseAuth();
-    if (!auth) {
-      const e = new Error("Chưa cấu hình Firebase.");
-      (e as { code?: string }).code = "app/firebase-not-configured";
-      throw e;
-    }
-    await sendPasswordResetEmail(auth, email);
+    const sb = ensureConfigured();
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`,
+    });
+    if (error) throw error;
   }
 
   async updatePasswordForCurrentUser(newPassword: string): Promise<void> {
-    ensureConfigured();
-    const auth = getFirebaseAuth();
-    if (!auth?.currentUser) {
-      const e = new Error("Chưa đăng nhập.");
-      (e as { code?: string }).code = "auth/user-not-found";
-      throw e;
-    }
-    await updatePassword(auth.currentUser, newPassword);
+    const sb = ensureConfigured();
+    const { error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) throw error;
   }
 
   hasCurrentUser(): boolean {
-    return getFirebaseAuth()?.currentUser != null;
+    return lastUser != null;
   }
 
   async getIdToken(): Promise<string | null> {
-    return (await getFirebaseAuth()?.currentUser?.getIdToken()) ?? null;
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
+    return data.session?.access_token ?? null;
   }
 
   async signOut(): Promise<void> {
-    const auth = getFirebaseAuth();
-    if (auth) await fbSignOut(auth);
+    const sb = getSupabaseClient();
+    lastUser = null;
+    if (sb) await sb.auth.signOut();
   }
 
-  subscribeFirebaseUser(cb: (u: FirebaseUserLike | null) => void): () => void {
-    const auth = getFirebaseAuth();
-    if (!auth) return () => {};
-    return onAuthStateChanged(auth, (u) => cb(u ? toLike(u) : null));
+  subscribeAuthUser(cb: (u: AuthUserLike | null) => void): () => void {
+    const sb = getSupabaseClient();
+    if (!sb) return () => {};
+    void sb.auth.getSession().then(({ data }) => {
+      lastUser = data.session?.user ? toLike(data.session.user) : null;
+      cb(lastUser);
+    });
+    const { data } = sb.auth.onAuthStateChange((_event, session) => {
+      lastUser = session?.user ? toLike(session.user) : null;
+      cb(lastUser);
+    });
+    return () => data.subscription.unsubscribe();
   }
 }

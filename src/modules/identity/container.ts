@@ -1,24 +1,24 @@
 // Module identity — CONTAINER (DI thủ công).
 // Singletons wire provider + repo + cache. Facade services/auth.service.ts gọi vào đây.
 
-import { FirebaseAuthProvider } from "./infra-auth-provider";
-import { FirestoreUserProfileRepository, FirestoreOrgRepository } from "./infra-profile-repo";
+import { SupabaseAuthProvider } from "./infra-auth-provider";
+import { SupabaseUserProfileRepository, SupabaseOrgRepository } from "./infra-profile-repo";
 import { LocalProfileCache } from "./infra-profile-cache";
 import * as UC from "./use-cases";
 import type { UserProfile, OrgProfile } from "./domain";
 
-let provider: FirebaseAuthProvider | null = null;
-let repo: FirestoreUserProfileRepository | null = null;
+let provider: SupabaseAuthProvider | null = null;
+let repo: SupabaseUserProfileRepository | null = null;
 let cache: LocalProfileCache | null = null;
-let orgRepo: FirestoreOrgRepository | null = null;
+let orgRepo: SupabaseOrgRepository | null = null;
 
-function getProvider(): FirebaseAuthProvider {
-  if (!provider) provider = new FirebaseAuthProvider();
+function getProvider(): SupabaseAuthProvider {
+  if (!provider) provider = new SupabaseAuthProvider();
   return provider;
 }
 
-function getRepo(): FirestoreUserProfileRepository {
-  if (!repo) repo = new FirestoreUserProfileRepository();
+function getRepo(): SupabaseUserProfileRepository {
+  if (!repo) repo = new SupabaseUserProfileRepository();
   return repo;
 }
 
@@ -27,8 +27,8 @@ function getCache(): LocalProfileCache {
   return cache;
 }
 
-function getOrgRepo(): FirestoreOrgRepository {
-  if (!orgRepo) orgRepo = new FirestoreOrgRepository();
+function getOrgRepo(): SupabaseOrgRepository {
+  if (!orgRepo) orgRepo = new SupabaseOrgRepository();
   return orgRepo;
 }
 

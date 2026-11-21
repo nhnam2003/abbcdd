@@ -1,8 +1,7 @@
 // Module billing — PORTS + USE-CASES + INFRA + CONTAINER gộp gọn (vẫn tách domain).
-// Giữ Clean: UI chỉ gọi container/use-cases, không import firebase trực tiếp.
+// Giữ Clean: UI chỉ gọi container/use-cases, không import Supabase trực tiếp.
 
-import { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, orderBy, onSnapshot } from "firebase/firestore";
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
@@ -19,28 +18,50 @@ export interface IInvoiceRepository {
   subscribe(cb: (list: Invoice[]) => void): () => void;
 }
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
-function fromDoc(id: string, data: Record<string, unknown>): Invoice {
+function fromDoc(data: Record<string, unknown>): Invoice {
   const month = data.month as string;
   return {
-    id, orgId: data.orgId as string | undefined,
-    studentId: data.studentId as string, studentName: data.studentName as string,
-    classId: data.classId as string, className: data.className as string, month,
-    monthKey: (data.monthKey as string) ?? month, amount: data.amount as number,
-    discount: data.discount as number | undefined, paymentMethod: data.paymentMethod as string | undefined,
-    status: data.status as InvoiceStatus, paidAt: data.paidAt as string | undefined,
-    createdAt: data.createdAt as string | undefined,
-    createdByUid: data.createdByUid as string | undefined,
-    ownerChecked: data.ownerChecked as boolean | undefined,
-    proofUrl: data.proofUrl as string | undefined,
-    proofStatus: data.proofStatus as Invoice["proofStatus"],
-    proofSubmittedAt: data.proofSubmittedAt as string | undefined,
+    id: data.id as string, orgId: data.org_id as string | undefined,
+    studentId: data.student_id as string, studentName: data.student_name as string,
+    classId: data.class_id as string, className: data.class_name as string, month,
+    monthKey: (data.month_key as string) ?? month, amount: Number(data.amount ?? 0),
+    discount: data.discount == null ? undefined : Number(data.discount),
+    paymentMethod: (data.payment_method as string | null) ?? undefined,
+    status: data.status as InvoiceStatus, paidAt: (data.paid_at as string | null) ?? undefined,
+    createdAt: data.created_at as string | undefined,
+    createdByUid: (data.created_by_uid as string | null) ?? undefined,
+    ownerChecked: (data.owner_checked as boolean | null) ?? undefined,
+    proofUrl: (data.proof_url as string | null) ?? undefined,
+    proofStatus: (data.proof_status as Invoice["proofStatus"]) ?? "none",
+    proofSubmittedAt: (data.proof_submitted_at as string | null) ?? undefined,
   };
+}
+
+function toRow(patch: Partial<Omit<Invoice, "id">>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (patch.studentId !== undefined) row.student_id = patch.studentId;
+  if (patch.studentName !== undefined) row.student_name = patch.studentName;
+  if (patch.classId !== undefined) row.class_id = patch.classId;
+  if (patch.className !== undefined) row.class_name = patch.className;
+  if (patch.month !== undefined) row.month = patch.month;
+  if (patch.monthKey !== undefined) row.month_key = patch.monthKey;
+  if (patch.amount !== undefined) row.amount = patch.amount;
+  if (patch.discount !== undefined) row.discount = patch.discount;
+  if (patch.paymentMethod !== undefined) row.payment_method = patch.paymentMethod;
+  if (patch.status !== undefined) row.status = patch.status;
+  if (patch.paidAt !== undefined) row.paid_at = patch.paidAt;
+  if (patch.createdByUid !== undefined) row.created_by_uid = patch.createdByUid;
+  if (patch.ownerChecked !== undefined) row.owner_checked = patch.ownerChecked;
+  if (patch.proofUrl !== undefined) row.proof_url = patch.proofUrl;
+  if (patch.proofStatus !== undefined) row.proof_status = patch.proofStatus;
+  if (patch.proofSubmittedAt !== undefined) row.proof_submitted_at = patch.proofSubmittedAt;
+  return row;
 }
 
 const I_KEY = "may_guitar_invoices";
@@ -52,36 +73,42 @@ function writeLocal(v: Invoice[]): void {
   try { localStorage.setItem(I_KEY, JSON.stringify(v)); } catch {}
 }
 
-class FirestoreInvoiceRepo implements IInvoiceRepository {
+class SupabaseInvoiceRepo implements IInvoiceRepository {
   async list(): Promise<Invoice[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), orderBy("monthKey", "desc")));
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("invoices").select("*").eq("org_id", org).order("month_key", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => fromDoc(r as Record<string, unknown>));
   }
   async listByStudent(sid: string): Promise<Invoice[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), where("studentId", "==", sid), orderBy("monthKey", "desc")));
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("invoices").select("*").eq("org_id", org).eq("student_id", sid).order("month_key", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => fromDoc(r as Record<string, unknown>));
   }
   async create(input: Omit<Invoice, "id">): Promise<Invoice> {
     const org = identityGetOrgId();
     if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
-    const dup = await getDocs(query(collection(db(), "invoices"), where("orgId", "==", org), where("studentId", "==", input.studentId), where("classId", "==", input.classId), where("monthKey", "==", input.monthKey)));
-    if (!dup.empty) throw new ConflictError(`Đã có hóa đơn tháng ${input.month} cho học viên này.`);
-    const payload = { ...input, orgId: org, createdAt: nowISO() };
-    const ref = await addDoc(collection(db(), "invoices"), payload);
-    return { ...input, orgId: org, id: ref.id, createdAt: payload.createdAt };
+    const { data: dup } = await sb().from("invoices").select("id").eq("org_id", org).eq("student_id", input.studentId).eq("class_id", input.classId).eq("month_key", input.monthKey).maybeSingle();
+    if (dup) throw new ConflictError(`Đã có hóa đơn tháng ${input.month} cho học viên này.`);
+    const row = { ...toRow(input), org_id: org };
+    const { data, error } = await sb().from("invoices").insert(row).select("*").single();
+    if (error) throw error;
+    return fromDoc(data as Record<string, unknown>);
   }
   async update(id: string, patch: Partial<Omit<Invoice, "id">>): Promise<void> {
-    await updateDoc(doc(db(), "invoices", id), patch);
+    const { error } = await sb().from("invoices").update(toRow(patch)).eq("id", id);
+    if (error) throw error;
   }
   async updateStatus(id: string, status: InvoiceStatus): Promise<void> {
-    await updateDoc(doc(db(), "invoices", id), { status, paidAt: status === "paid" ? new Date().toISOString() : null });
+    const { error } = await sb().from("invoices").update({ status, paid_at: status === "paid" ? new Date().toISOString() : null }).eq("id", id);
+    if (error) throw error;
   }
   async delete(id: string): Promise<void> {
-    await deleteDoc(doc(db(), "invoices", id));
+    const { error } = await sb().from("invoices").delete().eq("id", id);
+    if (error) throw error;
   }
   subscribe(cb: (list: Invoice[]) => void): () => void {
     const org = identityGetOrgId();
@@ -89,7 +116,18 @@ class FirestoreInvoiceRepo implements IInvoiceRepository {
       cb([]);
       return () => {};
     }
-    return onSnapshot(query(collection(db(), "invoices"), where("orgId", "==", org), orderBy("monthKey", "desc")), (s) => cb(s.docs.map((d) => fromDoc(d.id, d.data()))));
+    const client = sb();
+    const reload = () => {
+      void this.list().then(cb).catch(() => cb([]));
+    };
+    const ch = client
+      .channel(`invoices-${org}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `org_id=eq.${org}` }, reload)
+      .subscribe();
+    reload();
+    return () => {
+      void client.removeChannel(ch);
+    };
   }
 }
 
@@ -121,7 +159,7 @@ class LocalInvoiceRepo implements IInvoiceRepository {
 }
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 let repo: IInvoiceRepository | null = null;
@@ -131,7 +169,7 @@ export function getInvoiceRepo(): IInvoiceRepository {
     repo = new LocalInvoiceRepo();
     return repo;
   }
-  const cloud = new FirestoreInvoiceRepo();
+  const cloud = new SupabaseInvoiceRepo();
   const local = new LocalInvoiceRepo();
   repo = {
     async list() {
@@ -221,13 +259,13 @@ export async function createMonthlyInvoices(month: string, picks: { studentId: s
 export async function logReceiptPrint(invoiceId: string, byUid: string): Promise<void> {
   const orgId = identityGetOrgId();
   if (!orgId) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
-  const d = getFirebaseDb();
-  if (!d) return;
-  await addDoc(collection(d, "print_logs"), {
-    orgId,
-    invoiceId,
-    byUid,
-    at: nowISO(),
+  const client = getSupabaseClient();
+  if (!client) return;
+  const { error } = await client.from("print_logs").insert({
+    org_id: orgId,
+    invoice_id: invoiceId,
+    by_uid: byUid,
   });
+  if (error) throw error;
 }
 export type { Invoice, InvoiceStatus, ProofStatus };

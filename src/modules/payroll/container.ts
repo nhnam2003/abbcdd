@@ -1,8 +1,7 @@
 // Module payroll — PORTS + INFRA + CONTAINER gộp gọn (pattern billing/teachers).
 // Chấm công từ sheets, ứng lương, duyệt/chi. Chỉ chủ/admin (teacher không thấy lương).
 
-import { collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
-import { getFirebaseDb, isFirebaseConfigured } from "@/lib/firebase-client";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import { PermissionError } from "@/shared/kernel/result";
 import { nowISO } from "@/shared/kernel/value-object";
@@ -30,39 +29,39 @@ export interface IAdvanceRepository {
   delete(id: string): Promise<void>;
 }
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
-function pFromDoc(id: string, data: Record<string, unknown>): Payroll {
+function pFromDoc(data: Record<string, unknown>): Payroll {
   return {
-    id, orgId: data.orgId as string | undefined,
-    teacherId: data.teacherId as string, teacherName: data.teacherName as string,
-    monthKey: data.monthKey as string, sessions: (data.sessions as number) ?? 0,
-    expectedSessions: (data.expectedSessions as number) ?? 0,
-    missingSessions: (data.missingSessions as number) ?? 0,
-    hourlyRate: (data.hourlyRate as number) ?? 0,
-    sessionHours: (data.sessionHours as number) ?? SESSION_HOURS,
-    basePay: (data.basePay as number) ?? 0, bonus: (data.bonus as number) ?? 0,
-    advances: (data.advances as number) ?? 0,
-    advanceIds: (data.advanceIds as string[]) ?? [],
-    total: (data.total as number) ?? 0, status: (data.status as PayrollStatus) ?? "draft",
-    approvedBy: data.approvedBy as string | undefined,
-    paidAt: data.paidAt as string | undefined,
-    createdAt: data.createdAt as string | undefined,
-    updatedAt: data.updatedAt as string | undefined,
+    id: data.id as string, orgId: data.org_id as string | undefined,
+    teacherId: data.teacher_id as string, teacherName: data.teacher_name as string,
+    monthKey: data.month_key as string, sessions: (data.sessions as number) ?? 0,
+    expectedSessions: (data.expected_sessions as number) ?? 0,
+    missingSessions: (data.missing_sessions as number) ?? 0,
+    hourlyRate: Number(data.hourly_rate ?? 0),
+    sessionHours: Number(data.session_hours ?? SESSION_HOURS),
+    basePay: Number(data.base_pay ?? 0), bonus: Number(data.bonus ?? 0),
+    advances: Number(data.advances ?? 0),
+    advanceIds: (data.advance_ids as string[]) ?? [],
+    total: Number(data.total ?? 0), status: (data.status as PayrollStatus) ?? "draft",
+    approvedBy: (data.approved_by as string | null) ?? undefined,
+    paidAt: (data.paid_at as string | null) ?? undefined,
+    createdAt: data.created_at as string | undefined,
+    updatedAt: data.updated_at as string | undefined,
   };
 }
 
-function aFromDoc(id: string, data: Record<string, unknown>): Advance {
+function aFromDoc(data: Record<string, unknown>): Advance {
   return {
-    id, orgId: data.orgId as string | undefined,
-    teacherId: data.teacherId as string, teacherName: data.teacherName as string,
-    amount: data.amount as number, date: data.date as string,
+    id: data.id as string, orgId: data.org_id as string | undefined,
+    teacherId: data.teacher_id as string, teacherName: data.teacher_name as string,
+    amount: Number(data.amount ?? 0), date: data.date as string,
     note: (data.note as string) ?? "", deducted: (data.deducted as boolean) ?? false,
-    deductedIn: data.deductedIn as string | undefined,
+    deductedIn: (data.deducted_in as string | null) ?? undefined,
   };
 }
 
@@ -70,69 +69,73 @@ function payrollId(teacherId: string, monthKey: string): string {
   return `${teacherId}_${monthKey}`;
 }
 
-class FirestorePayrollRepo implements IPayrollRepository {
+class SupabasePayrollRepo implements IPayrollRepository {
   async listByMonth(monthKey: string): Promise<Payroll[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "payrolls"), where("orgId", "==", org), where("monthKey", "==", monthKey))
-    );
-    return snap.docs.map((d) => pFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("payrolls").select("*").eq("org_id", org).eq("month_key", monthKey);
+    if (error) throw error;
+    return (data ?? []).map((r) => pFromDoc(r as Record<string, unknown>));
   }
   async get(teacherId: string, monthKey: string): Promise<Payroll | null> {
-    const s = await getDoc(doc(db(), "payrolls", payrollId(teacherId, monthKey)));
-    if (!s.exists()) return null;
-    const p = pFromDoc(s.id, s.data());
     const org = identityGetOrgId();
-    if (p.orgId !== undefined && p.orgId !== org) return null;
-    return p;
+    if (!org) return null;
+    const { data, error } = await sb().from("payrolls").select("*").eq("org_id", org).eq("teacher_id", teacherId).eq("month_key", monthKey).maybeSingle();
+    if (error) throw error;
+    return data ? pFromDoc(data as Record<string, unknown>) : null;
   }
   async save(p: Payroll): Promise<void> {
     const org = identityGetOrgId();
     if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
     const existing = await this.get(p.teacherId, p.monthKey);
-    if (existing && existing.orgId !== undefined && existing.orgId !== org) throw new PermissionError();
     if (existing && existing.status === "paid") throw new ValidationError("Bảng lương đã chi, không sửa được.");
-    await setDoc(doc(db(), "payrolls", payrollId(p.teacherId, p.monthKey)), { ...p, orgId: org, updatedAt: nowISO() }, { merge: true });
+    const row = {
+      org_id: org, teacher_id: p.teacherId, teacher_name: p.teacherName, month_key: p.monthKey,
+      sessions: p.sessions, expected_sessions: p.expectedSessions, missing_sessions: p.missingSessions,
+      hourly_rate: p.hourlyRate, session_hours: p.sessionHours, base_pay: p.basePay,
+      bonus: p.bonus, advances: p.advances, advance_ids: p.advanceIds, total: p.total,
+      status: p.status, approved_by: p.approvedBy ?? null, paid_at: p.paidAt ?? null,
+      updated_at: nowISO(),
+    };
+    const { error } = await sb().from("payrolls").upsert(row, { onConflict: "teacher_id,month_key" });
+    if (error) throw error;
   }
 }
 
-class FirestoreAdvanceRepo implements IAdvanceRepository {
+class SupabaseAdvanceRepo implements IAdvanceRepository {
   async listUndeducted(teacherId: string): Promise<Advance[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(
-        collection(db(), "advances"),
-        where("orgId", "==", org),
-        where("teacherId", "==", teacherId),
-        where("deducted", "==", false)
-      )
-    );
-    return snap.docs.map((d) => aFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("advances").select("*").eq("org_id", org).eq("teacher_id", teacherId).eq("deducted", false);
+    if (error) throw error;
+    return (data ?? []).map((r) => aFromDoc(r as Record<string, unknown>));
   }
   async listByTeacher(teacherId: string): Promise<Advance[]> {
     const org = identityGetOrgId();
     if (!org) return [];
-    const snap = await getDocs(
-      query(collection(db(), "advances"), where("orgId", "==", org), where("teacherId", "==", teacherId))
-    );
-    return snap.docs.map((d) => aFromDoc(d.id, d.data()));
+    const { data, error } = await sb().from("advances").select("*").eq("org_id", org).eq("teacher_id", teacherId);
+    if (error) throw error;
+    return (data ?? []).map((r) => aFromDoc(r as Record<string, unknown>));
   }
   async create(input: Omit<Advance, "id" | "deducted">): Promise<Advance> {
     AmountVND.create(input.amount, "Tiền ứng");
     const org = identityGetOrgId();
     if (!org) throw new PermissionError("Tài khoản chưa thuộc tổ chức nào. Liên hệ quản trị viên.");
-    const ref = await addDoc(collection(db(), "advances"), { ...input, orgId: org, deducted: false });
-    return { ...input, orgId: org, id: ref.id, deducted: false };
+    const { data, error } = await sb().from("advances").insert({
+      org_id: org, teacher_id: input.teacherId, teacher_name: input.teacherName,
+      amount: input.amount, date: input.date, note: input.note, deducted: false,
+    }).select("*").single();
+    if (error) throw error;
+    return aFromDoc(data as Record<string, unknown>);
   }
   async markDeducted(ids: string[], monthKey: string): Promise<void> {
-    await Promise.all(
-      ids.map((id) => updateDoc(doc(db(), "advances", id), { deducted: true, deductedIn: monthKey }))
-    );
+    if (ids.length === 0) return;
+    const { error } = await sb().from("advances").update({ deducted: true, deducted_in: monthKey }).in("id", ids);
+    if (error) throw error;
   }
   async delete(id: string): Promise<void> {
-    await deleteDoc(doc(db(), "advances", id));
+    const { error } = await sb().from("advances").delete().eq("id", id);
+    if (error) throw error;
   }
 }
 
@@ -193,7 +196,7 @@ class LocalAdvanceRepo implements IAdvanceRepository {
 }
 
 function isCloudEnabled(): boolean {
-  return isFirebaseConfigured() && getFirebaseDb() !== null;
+  return isSupabaseConfigured() && getSupabaseClient() !== null;
 }
 
 let payrollRepo: IPayrollRepository | null = null;
@@ -201,13 +204,13 @@ let advanceRepo: IAdvanceRepository | null = null;
 
 export function getPayrollRepo(): IPayrollRepository {
   if (payrollRepo) return payrollRepo;
-  payrollRepo = isCloudEnabled() ? new FirestorePayrollRepo() : new LocalPayrollRepo();
+  payrollRepo = isCloudEnabled() ? new SupabasePayrollRepo() : new LocalPayrollRepo();
   return payrollRepo;
 }
 
 export function getAdvanceRepo(): IAdvanceRepository {
   if (advanceRepo) return advanceRepo;
-  advanceRepo = isCloudEnabled() ? new FirestoreAdvanceRepo() : new LocalAdvanceRepo();
+  advanceRepo = isCloudEnabled() ? new SupabaseAdvanceRepo() : new LocalAdvanceRepo();
   return advanceRepo;
 }
 

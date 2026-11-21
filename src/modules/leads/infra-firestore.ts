@@ -1,75 +1,74 @@
-// Module leads — INFRA Firestore (client, manager đọc pipeline org mình).
-import {
-  collection,
-  getDocs,
-  doc,
-  query,
-  updateDoc,
-  where,
-  orderBy,
-  onSnapshot,
-} from "firebase/firestore";
-import { getFirebaseDb } from "@/lib/firebase-client";
+// Module leads — INFRA Supabase (client, manager đọc pipeline org mình).
+import { getSupabaseClient } from "@/lib/supabase-client";
 import { identityGetOrgId } from "@/modules/identity/container";
 import type { Lead, LeadStatus } from "./domain";
 import type { ILeadRepository } from "./ports";
 
-function db() {
-  const d = getFirebaseDb();
-  if (!d) throw new Error("Chưa cấu hình Firebase.");
-  return d;
+function sb() {
+  const c = getSupabaseClient();
+  if (!c) throw new Error("Chưa cấu hình Supabase.");
+  return c;
 }
 
-function fromDoc(id: string, data: Record<string, unknown>): Lead {
+function fromDoc(data: Record<string, unknown>): Lead {
   return {
-    id,
-    orgId: data.orgId as string | undefined,
+    id: data.id as string,
+    orgId: data.org_id as string | undefined,
     name: data.name as string,
     phone: data.phone as string,
     course: data.course as string,
-    note: data.note as string | undefined,
+    note: (data.note as string | null) ?? undefined,
     status: (data.status as LeadStatus) ?? "new",
-    consultantUid: data.consultantUid as string | undefined,
-    consultantName: data.consultantName as string | undefined,
-    trialDate: data.trialDate as string | undefined,
-    studentId: data.studentId as string | undefined,
+    consultantUid: (data.consultant_uid as string | null) ?? undefined,
+    consultantName: (data.consultant_name as string | null) ?? undefined,
+    trialDate: (data.trial_date as string | null) ?? undefined,
+    studentId: (data.student_id as string | null) ?? undefined,
     source: "landing",
-    createdMonth: (data.createdMonth as string) ?? (data.createdAt as string ?? "").slice(0, 7),
-    createdAt: (data.createdAt as string) ?? "",
-    updatedAt: (data.updatedAt as string) ?? "",
+    createdMonth: (data.created_month as string) ?? (data.created_at as string ?? "").slice(0, 7),
+    createdAt: (data.created_at as string) ?? "",
+    updatedAt: (data.updated_at as string) ?? "",
   };
 }
 
-export class FirestoreLeadRepo implements ILeadRepository {
-  private orgQuery() {
-    const org = identityGetOrgId();
-    if (!org) return null;
-    return query(
-      collection(db(), "leads"),
-      where("orgId", "==", org),
-      orderBy("createdAt", "desc")
-    );
-  }
+export class SupabaseLeadRepo implements ILeadRepository {
   async list(): Promise<Lead[]> {
-    const q = this.orgQuery();
-    if (!q) return [];
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => fromDoc(d.id, d.data()));
+    const org = identityGetOrgId();
+    if (!org) return [];
+    const { data, error } = await sb().from("leads").select("*").eq("org_id", org).order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => fromDoc(r as Record<string, unknown>));
   }
   async update(id: string, patch: Partial<Omit<Lead, "id">>): Promise<void> {
-    const payload: Record<string, unknown> = { ...patch, updatedAt: new Date().toISOString() };
-    delete payload.id;
-    delete payload.orgId;
-    delete payload.source;
-    delete payload.createdMonth;
-    await updateDoc(doc(db(), "leads", id), payload);
+    const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.name !== undefined) row.name = patch.name;
+    if (patch.phone !== undefined) row.phone = patch.phone;
+    if (patch.course !== undefined) row.course = patch.course;
+    if (patch.note !== undefined) row.note = patch.note;
+    if (patch.status !== undefined) row.status = patch.status;
+    if (patch.consultantUid !== undefined) row.consultant_uid = patch.consultantUid;
+    if (patch.consultantName !== undefined) row.consultant_name = patch.consultantName;
+    if (patch.trialDate !== undefined) row.trial_date = patch.trialDate;
+    if (patch.studentId !== undefined) row.student_id = patch.studentId;
+    const { error } = await sb().from("leads").update(row).eq("id", id);
+    if (error) throw error;
   }
   subscribe(cb: (list: Lead[]) => void): () => void {
-    const q = this.orgQuery();
-    if (!q) {
+    const org = identityGetOrgId();
+    if (!org) {
       cb([]);
       return () => {};
     }
-    return onSnapshot(q, (s) => cb(s.docs.map((d) => fromDoc(d.id, d.data()))));
+    const client = sb();
+    const reload = () => {
+      void this.list().then(cb).catch(() => cb([]));
+    };
+    const ch = client
+      .channel(`leads-${org}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "leads", filter: `org_id=eq.${org}` }, reload)
+      .subscribe();
+    reload();
+    return () => {
+      void client.removeChannel(ch);
+    };
   }
 }
