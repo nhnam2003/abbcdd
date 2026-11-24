@@ -1,5 +1,5 @@
 // Form "Đăng ký học thử" trên landing (F2-04) — public, không login.
-// Gửi POST /leads tới NestJS (server validate + chống spam theo SĐT).
+// Gửi lead qua RPC public.submit_lead (validate + chống spam theo SĐT).
 
 "use client";
 
