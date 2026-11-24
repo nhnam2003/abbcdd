@@ -1,5 +1,5 @@
--- Supabase Storage cho ảnh — Auth + DB đều là Supabase.
--- Chạy 1 lần trong Supabase Dashboard > SQL Editor (hoặc qua migration).
+-- Supabase Storage cho ảnh — bản chạy tay cho project hosted.
+-- Local/hosted đã tự chạy qua supabase/migrations/0005_storage.sql.
 --
 -- Buckets:
 --   avatars        : avatar học viên  avatars/{studentId}.jpg  (public read)

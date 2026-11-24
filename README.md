@@ -51,11 +51,10 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<anon key trong supabase status>
 SUPABASE_SERVICE_ROLE_KEY=<service_role key trong supabase status>
 ```
 
-### 3. Storage (một lần)
+### 3. Storage
 
-Mở **Supabase Studio** http://localhost:54323 → SQL Editor → chạy
-`scripts/supabase-storage-setup.sql` (tạo bucket `avatars`, `org-assets`,
-`payment-proofs` + policy theo Auth/org).
+Migration `0005_storage.sql` tự tạo bucket `avatars`, `org-assets`,
+`payment-proofs` + policy theo Auth/org. Không cần thao tác tay.
 
 ### 4. Edge Function tạo tài khoản
 
