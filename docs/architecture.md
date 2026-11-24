@@ -1,7 +1,13 @@
 # Architecture — Modular Monolith + Clean + DDD-lite + Repository + DI
 
-> Status: chuẩn áp dụng từ 05/10/2026. Mọi code Firebase mới phải theo doc này.
-> Nguồn: `docs/03-can-lam.md` (P0→P3), `docs/phases/P3.md`,
+> Status: **đã chuyển sang Supabase (21/11/2026)**. Các mục 1/4/6/7 mô tả
+> kiến trúc Firebase/NestJS cũ, chỉ giữ để tham khảo lịch sử. Nguồn chuẩn
+> hiện tại: `README.md` + `supabase/migrations/*.sql`.
+>
+> Nguyên tắc vẫn áp dụng: Clean/DDD-lite/Repository/DI thủ công; domain không
+> import SDK. Adapter giờ là `Supabase*Repository` + Edge Function/RPC.
+>
+> Nguồn cũ: `docs/03-can-lam.md` (P0→P3), `docs/phases/P3.md`,
 > Next.js 16 docs `node_modules/next/dist/docs/01-app/02-guides/{authentication,environment-variables,offline-support}.md`,
 > Firebase skills `firebase-basics / firebase-auth-basics / firebase-firestore`.
 

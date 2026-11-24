@@ -18,19 +18,12 @@ File này mô tả bộ tài khoản test flow bill, **không chứa mật khẩ
 - 1 giáo viên "Thầy Demo Guitar" (link `userId` tới acc GV)
 - 1 lớp "Lớp Demo Guitar" (Thứ 2 18:00–19:30, 800k/tháng, do GV dạy, HV đã trong lớp)
 
-## Tạo lại / tạo cho org khác (không hardcode)
+## Tạo lại / tạo cho org khác
 
-```bash
-# Xem org có thật trong DB
-node scripts/seed-four-roles.mjs --list-orgs
+App đã chuyển sang Supabase, không còn script seed Firebase. Tạo trực tiếp:
 
-# Seed (mọi giá trị truyền tham số, thiếu là báo lỗi, không dùng mặc định ngầm)
-node scripts/seed-four-roles.mjs --org <orgId> \
-  --admin-email a@x --teacher-email b@x --student-email c@x --parent-email d@x \
-  --student-phone 09xxxxxxxx --teacher-phone 09xxxxxxxx \
-  --class-name "Tên lớp" --tuition 800000 \
-  --schedule-day "Thứ 2" --schedule-time "18:00 - 19:30"
-```
-
-Script idempotent: email đã tồn tại thì chỉ đảm bảo đúng role/org/link, không đổi password.
-User mới **phải đổi mật khẩu** ở `/dashboard/profile` sau lần login đầu.
+1. Đăng nhập owner/admin → `/dashboard/members` → thêm giáo viên/học viên/phụ huynh
+   (Edge Function `admin-users` tạo auth user + mật khẩu tạm).
+2. Tạo hồ sơ học viên/giáo viên/lớp trong `/dashboard/students`, `/dashboard/teachers`,
+   `/dashboard/classes`, rồi liên kết phụ huynh với học viên ở trang thành viên.
+3. User mới **phải đổi mật khẩu** ở `/dashboard/profile` sau lần login đầu.
