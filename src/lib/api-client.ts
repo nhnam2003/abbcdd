@@ -315,7 +315,9 @@ async function portalSummary() {
     .maybeSingle();
   if (pErr) throw pErr;
   const linked = ((profile?.linked_student_ids as string[] | null) ?? []).slice();
-  if (linked.length === 0 && (profile?.role as string) === "student") linked.push(me.uid);
+  if (linked.length === 0) {
+    throw new Error("Tài khoản chưa được liên kết với học viên nào. Liên hệ trung tâm.");
+  }
 
   const [orgRes, studentRes, classRes, invRes, sheetRes, matRes, leaveRes, noticeRes] = await Promise.all([
     client.from("organizations").select("*").eq("id", me.orgId).maybeSingle(),
