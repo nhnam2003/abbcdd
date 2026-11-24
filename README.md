@@ -144,4 +144,4 @@ Script:
 | Học phí | x | x | x (duyệt bill lớp mình) | x (tự đóng) | |
 | `/superadmin` | | | | | x |
 
-Docs thêm: `docs/architecture.md`, `docs/TODO.md`, `docs/huong-dan-su-dung.md`.
+Docs thêm: `docs/deploy-vercel-supabase.md`, `docs/architecture.md`, `docs/TODO.md`, `docs/huong-dan-su-dung.md`.

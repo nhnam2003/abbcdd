@@ -44,3 +44,8 @@ enabled = true
 client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
 redirect_uri = "http://localhost:54321/auth/v1/callback"
+
+[functions.admin-users]
+# Function tự xác thực JWT + kiểm tra role bằng service role; tắt verify mặc định
+# để OPTIONS preflight không bị chặn.
+verify_jwt = false
