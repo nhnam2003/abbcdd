@@ -218,7 +218,7 @@ async function main() {
         id: c.id,
         org_id: org(c.orgId),
         name: c.name,
-        teacher_id: c.teacherId ?? "",
+        teacher_id: uid(c.teacherId) ?? c.teacherId ?? "",
         teacher_name: c.teacherName ?? "",
         student_ids: c.studentIds ?? [],
         schedule_day_of_week: c.schedule?.dayOfWeek ?? "",

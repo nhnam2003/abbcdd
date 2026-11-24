@@ -85,7 +85,7 @@ export default function ClassesPage() {
   };
 
   // GV được chọn (để cảnh báo ngoài giờ rảnh). Không có trong danh sách → nhập tay như cũ.
-  const selectedTeacher = teachers.find(t => t.id === formData.teacherId) ?? null;
+  const selectedTeacher = teachers.find(t => t.id === formData.teacherId || t.userId === formData.teacherId) ?? null;
   const outsideAvailability =
     selectedTeacher !== null &&
     selectedTeacher.availability.length > 0 &&
@@ -96,10 +96,10 @@ export default function ClassesPage() {
       setFormData(prev => ({ ...prev, teacherId: "", teacherName: prev.teacherName }));
       return;
     }
-    const t = teachers.find(x => x.id === value);
+    const t = teachers.find(x => x.id === value || x.userId === value);
     setFormData(prev => ({
       ...prev,
-      teacherId: t?.id ?? "",
+      teacherId: t ? t.userId ?? t.id : "",
       teacherName: t?.name ?? prev.teacherName,
     }));
   };
@@ -177,13 +177,13 @@ export default function ClassesPage() {
         );
       } else {
         // Ưu tiên GV chọn từ danh sách; nhập tay thì nối theo tên để check trùng lịch có tác dụng.
-        const picked = teachers.find(t => t.id === formData.teacherId);
+        const picked = teachers.find(t => t.id === formData.teacherId || t.userId === formData.teacherId);
         const sameNameClass = !picked
           ? classes.find(c => c.teacherName.trim().toLowerCase() === formData.teacherName.trim().toLowerCase())
           : undefined;
         const created = await ClassService.createClass({
           name: formData.name,
-          teacherId: picked?.id ?? sameNameClass?.teacherId ?? "u-teacher-" + Date.now(),
+          teacherId: picked ? picked.userId ?? picked.id : sameNameClass?.teacherId ?? "u-teacher-" + Date.now(),
           teacherName: picked?.name ?? formData.teacherName,
           studentIds: [],
           schedule: {
@@ -357,11 +357,11 @@ export default function ClassesPage() {
 
             <Select
               label="Giảng viên giảng dạy"
-              value={formData.teacherId || "__custom"}
+              value={teachers.some(t => (t.userId ?? t.id) === formData.teacherId) ? formData.teacherId : "__custom"}
               onChange={(e) => handleTeacherSelect(e.target.value)}
             >
               {teachers.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
+                <option key={t.id} value={t.userId ?? t.id}>{t.name}</option>
               ))}
               <option value="__custom">Khác (nhập tay)...</option>
             </Select>
