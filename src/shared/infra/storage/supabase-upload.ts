@@ -1,10 +1,8 @@
-// Storage ảnh qua Supabase (P3-06 bản Supabase).
-// Lý do: Firebase Storage gói free không bật được (cần billing/Get Started),
-// nên ảnh (avatar HV, logo/banner org) chuyển sang Supabase Storage.
-// Auth + DB dùng Supabase — file này chỉ trả về public URL string
-// để lưu vào Firestore field avatarUrl/logoUrl/bannerUrl như cũ.
+// Storage ảnh qua Supabase.
+// File này trả về public URL string để lưu vào cột avatar_url/logo_url/
+// banner_url/proof_url trong Postgres.
 //
-// Buckets (tạo 1 lần trong Supabase Dashboard > Storage — xem scripts/supabase-storage-setup.sql):
+// Buckets do migration 0005_storage.sql tạo:
 //   - avatars        (public, cho <img> hiển thị trực tiếp)
 //   - org-assets     (public, logo/banner theo org)
 //   - payment-proofs (public, biên lai CK HV nộp — ai có link mới xem được)
@@ -71,7 +69,7 @@ export async function uploadStudentAvatar(studentId: string, file: File): Promis
   if (error) {
     if (/bucket|not found|row-level/i.test(error.message)) {
       throw new Error(
-        `Bucket "${AVATAR_BUCKET}" chưa có trên Supabase. Vào Supabase Dashboard > Storage > tạo bucket public tên "${AVATAR_BUCKET}" rồi thử lại.`
+        `Bucket "${AVATAR_BUCKET}" chưa có trên Supabase. Chạy migration Supabase (supabase/migrations/0005_storage.sql) rồi thử lại.`
       );
     }
     throw new Error(`Upload avatar thất bại: ${error.message}`);
@@ -87,20 +85,6 @@ export async function deleteStudentAvatar(studentId: string): Promise<void> {
   } catch {
     // Xóa best-effort trong cascade, không chặn xóa HV.
   }
-}
-
-// Giữ tên hàm cũ (uploadBrandLogo) để code settings/onboarding cũ không vỡ,
-// nhưng ruột giờ là Supabase thay vì Firebase Storage.
-export async function uploadBrandLogo(file: File): Promise<string> {
-  const sb = requireClient();
-  assertImage(file);
-  const blob = await resizeImage(file);
-  const path = `branding/logo.jpg`;
-  const { error } = await sb.storage
-    .from(ORG_BUCKET)
-    .upload(path, blob, { contentType: "image/jpeg", upsert: true });
-  if (error) throw new Error(`Upload logo thất bại: ${error.message}`);
-  return publicUrlOf(ORG_BUCKET, path);
 }
 
 export async function uploadOrgAsset(
@@ -119,7 +103,7 @@ export async function uploadOrgAsset(
   if (error) {
     if (/bucket|not found|row-level/i.test(error.message)) {
       throw new Error(
-        `Bucket "${ORG_BUCKET}" chưa có / chưa public. Tạo bucket public "${ORG_BUCKET}" trong Supabase Storage rồi thử lại.`
+        `Bucket "${ORG_BUCKET}" chưa có / chưa public. Chạy migration Supabase (supabase/migrations/0005_storage.sql) rồi thử lại.`
       );
     }
     throw new Error(`Upload ${kind} thất bại: ${error.message}`);
@@ -156,7 +140,7 @@ export async function uploadPaymentProof(invoiceId: string, file: File): Promise
   if (error) {
     if (/bucket|not found|row-level/i.test(error.message)) {
       throw new Error(
-        `Bucket "${PROOF_BUCKET}" chưa có / chưa public. Chạy scripts/supabase-storage-setup.sql trong Supabase SQL Editor rồi thử lại.`
+        `Bucket "${PROOF_BUCKET}" chưa có / chưa public. Chạy migration Supabase (supabase/migrations/0005_storage.sql) rồi thử lại.`
       );
     }
     throw new Error(`Upload biên lai thất bại: ${error.message}`);
